@@ -9,7 +9,7 @@ export type CopyItem = {
     html?: string;
 };
 
-const copyToClipboard = async (item: CopyItem): Promise<void> => {
+export const copyToClipboard = async (item: CopyItem): Promise<void> => {
     if (item.html && typeof ClipboardItem !== 'undefined' && navigator.clipboard.write) {
         try {
             await navigator.clipboard.write([

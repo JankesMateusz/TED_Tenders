@@ -1,0 +1,236 @@
+.dialog {
+    width: min(960px, calc(100vw - 32px));
+    max-height: calc(100vh - 48px);
+    padding: 0;
+    border: 1px solid var(--border-color);
+    border-radius: 12px;
+    background: var(--bg-primary);
+    color: var(--text-primary);
+    box-shadow: var(--pop-shadow);
+}
+
+.dialog[open] {
+    display: flex;
+    flex-direction: column;
+}
+
+.dialog::backdrop {
+    background: rgba(10, 14, 24, 0.55);
+}
+
+.header {
+    display: flex;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 16px 20px 12px;
+    border-bottom: 1px solid var(--border-color);
+}
+
+.heading {
+    margin: 0 0 4px;
+    font-size: 0.8em;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--text-secondary);
+}
+
+.tenderTitle {
+    margin: 0 0 4px;
+    font-size: 1.1em;
+    font-weight: 600;
+}
+
+.muted {
+    margin: 2px 0;
+    color: var(--text-secondary);
+    font-size: 0.9em;
+}
+
+.close {
+    align-self: flex-start;
+    padding: 4px 10px;
+    border: none;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--text-secondary);
+    cursor: pointer;
+    font-size: 1.1em;
+}
+
+.close:hover {
+    background: var(--bg-secondary);
+}
+
+.body {
+    flex: 1;
+    overflow-y: auto;
+    padding: 12px 20px 16px;
+}
+
+.body h3 {
+    margin: 18px 0 6px;
+    font-size: 0.85em;
+    letter-spacing: 0.03em;
+    text-transform: uppercase;
+    color: var(--text-secondary);
+}
+
+.banner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 10px;
+    padding: 8px 12px;
+    border: 1px solid var(--warning-border);
+    border-radius: 8px;
+    background: var(--warning-bg);
+    font-size: 0.92em;
+}
+
+.banner button,
+.actions button,
+.statusButton {
+    padding: 6px 12px;
+    border: 1px solid var(--border-color);
+    border-radius: 6px;
+    background: var(--bg-secondary);
+    color: var(--text-primary);
+    cursor: pointer;
+    font: inherit;
+    font-size: 0.9em;
+}
+
+.banner button:hover:not(:disabled),
+.actions button:hover:not(:disabled),
+.statusButton:hover:not(:disabled) {
+    border-color: var(--accent);
+}
+
+.banner button:disabled,
+.actions button:disabled,
+.statusButton:disabled {
+    cursor: not-allowed;
+    opacity: 0.55;
+}
+
+.notice {
+    margin: 12px 0;
+    padding: 12px;
+    border: 1px dashed var(--border-color);
+    border-radius: 8px;
+}
+
+/* Werdykt: kolor w ramce i tekście, bez wypełnienia (to podpowiedź, nie status); ODPUŚCIĆ szare */
+.verdictBox {
+    margin: 4px 0 8px;
+}
+
+.verdict {
+    display: inline-block;
+    padding: 4px 12px;
+    border: 2px dashed currentColor;
+    border-radius: 6px;
+    font-size: 1.15em;
+    font-weight: 700;
+}
+
+.verdictEnter { color: var(--verdict-enter); }
+.verdictCheck { color: var(--verdict-check); }
+.verdictSkip { color: var(--verdict-skip); }
+
+.reasons,
+.notes {
+    margin: 8px 0 4px;
+    padding-left: 20px;
+}
+
+.notes {
+    list-style: none;
+    padding-left: 0;
+}
+
+.tableScroll {
+    overflow-x: auto;
+}
+
+.table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.9em;
+}
+
+.table th,
+.table td {
+    padding: 6px 8px;
+    border-bottom: 1px solid var(--border-color);
+    text-align: left;
+    vertical-align: top;
+}
+
+.table th {
+    color: var(--text-secondary);
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+.flags {
+    color: var(--text-secondary);
+    font-size: 0.85em;
+}
+
+.quote {
+    min-width: 220px;
+    overflow-wrap: anywhere;
+}
+
+.quote q {
+    font-style: italic;
+}
+
+.source {
+    margin-top: 2px;
+    font-size: 0.85em;
+}
+
+.footer {
+    padding: 12px 20px 14px;
+    border-top: 1px solid var(--border-color);
+}
+
+.statusRow,
+.actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+}
+
+.actions {
+    justify-content: flex-end;
+    margin-top: 10px;
+}
+
+.statusActive {
+    border-color: var(--status-color);
+    box-shadow: inset 0 0 0 1px var(--status-color);
+}
+
+.admin {
+    margin: 8px 0 0;
+    color: var(--text-secondary);
+    font-size: 0.8em;
+}
+
+/* Wąski ekran: okno na cały ekran */
+@media (max-width: 640px) {
+    .dialog {
+        width: 100vw;
+        max-width: 100vw;
+        height: 100vh;
+        max-height: 100vh;
+        border: none;
+        border-radius: 0;
+    }
+}

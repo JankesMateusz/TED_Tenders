@@ -248,6 +248,13 @@ const checkDocsNowCallable = httpsCallable<{ docId: string }, CheckDocsResult>(f
 /** „Sprawdź teraz": serwer od razu pyta platformę o listę plików (tylko konta z rolą, nie sesje anonimowe). */
 export const checkDocsNow = async (docId: string): Promise<CheckDocsResult> => (await checkDocsNowCallable({ docId })).data;
 
+/** Nasłuch pełnego wyniku analizy; używać tylko przy otwartym oknie oceny (każdy odczyt kosztuje). */
+export const subscribeAnalysis = (
+    docId: string,
+    onData: (data: Record<string, any> | undefined) => void,
+    onError: (error: Error) => void
+): Unsubscribe => onSnapshot(doc(db, 'analyses', docId), (snapshot) => onData(snapshot.data()), onError);
+
 export interface AnalyzeResult {
     state: 'queued' | 'already-running' | 'waiting' | 'exists';
     runId?: string;
