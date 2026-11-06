@@ -13,6 +13,8 @@ import StatusMenu from './StatusMenu';
 import LabelMenu from './LabelMenu';
 import CopyMenu, { CopyItem } from './CopyMenu';
 import DocsBadge from './DocsBadge';
+import AnalysisBadge from './AnalysisBadge';
+import AnalysisButton from './AnalysisButton';
 import ExternalIcon from './ExternalIcon';
 import { docsLinkUrl } from '../utils/docsCheck';
 import { LABEL_CONFIG } from '../utils/tenderLabels';
@@ -124,6 +126,7 @@ const TenderCard: React.FC<Props> = ({ tender, cpvCodes, canSetStatus, comments,
                             {LABEL_CONFIG[label].label}
                         </span>
                     ))}
+                    <AnalysisBadge tender={tender} />
                 </div>
                 <div className={styles.cardActions}>
                     <StatusMenu
@@ -208,6 +211,7 @@ const TenderCard: React.FC<Props> = ({ tender, cpvCodes, canSetStatus, comments,
                     Zobacz ogłoszenie <ExternalIcon />
                 </a>
                 <DocsBadge tender={tender} canCheck={canSetStatus} />
+                <AnalysisButton tender={tender} canAnalyze={canSetStatus} />
                 {tender.buyerNip && (
                     <button
                         type="button"

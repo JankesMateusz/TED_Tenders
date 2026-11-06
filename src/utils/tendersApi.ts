@@ -247,3 +247,26 @@ const checkDocsNowCallable = httpsCallable<{ docId: string }, CheckDocsResult>(f
 
 /** „Sprawdź teraz": serwer od razu pyta platformę o listę plików (tylko konta z rolą, nie sesje anonimowe). */
 export const checkDocsNow = async (docId: string): Promise<CheckDocsResult> => (await checkDocsNowCallable({ docId })).data;
+
+export interface AnalyzeResult {
+    state: 'queued' | 'already-running' | 'waiting' | 'exists';
+    runId?: string;
+    nextCheckAt?: string;
+}
+
+export interface AnalyzeOptions {
+    /** Ponowna analiza mimo istniejącego wyniku (usługa pominie model, jeśli dokumentacja się nie zmieniła). */
+    force?: boolean;
+    /** Nie czekaj, aż zamawiający skończy dodawać pliki; wynik dostanie ostrzeżenie o możliwej niepełności. */
+    skipQuiet?: boolean;
+}
+
+const analyzeTenderCallable = httpsCallable<{ docId: string } & AnalyzeOptions, AnalyzeResult>(functions, 'analyzeTender');
+const cancelAnalysisWaitCallable = httpsCallable<{ docId: string }, { cancelled: boolean }>(functions, 'cancelAnalysisWait');
+
+/** „Analizuj": zleca analizę dokumentacji (tylko konta z rolą). Wynik trafia na kartę przez nasłuch bazy. */
+export const analyzeTender = async (docId: string, options: AnalyzeOptions = {}): Promise<AnalyzeResult> =>
+    (await analyzeTenderCallable({ docId, ...options })).data;
+
+/** „Przestań czekać" na dokumenty. */
+export const cancelAnalysisWait = async (docId: string): Promise<boolean> => (await cancelAnalysisWaitCallable({ docId })).data.cancelled;
