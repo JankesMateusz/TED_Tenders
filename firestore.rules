@@ -148,6 +148,24 @@ service cloud.firestore {
       allow read, write: if false;
     }
 
+    // Wyniki analizy dokumentacji (TT-7): odczyt dla członków, zapis wyłącznie z Cloud Functions.
+    // Podkolekcja `private` (surowe `extraction` silnika) jest niedostępna dla klientów.
+    match /analyses/{docId} {
+      allow read: if hasRole();
+      allow write: if false;
+
+      match /private/{document=**} {
+        allow read, write: if false;
+      }
+    }
+
+    // Dzienny licznik budżetu analiz (`analysisBudget_RRRR-MM-DD`): odczyt dla członków (UI pokazuje wykorzystanie limitu).
+    // Pozostałe dokumenty `meta` (np. blokada odświeżania) zostają zamknięte.
+    match /meta/{metaId} {
+      allow read: if hasRole() && metaId.matches('^analysisBudget_[0-9]{4}-[0-9]{2}-[0-9]{2}$');
+      allow write: if false;
+    }
+
     // Pozostałe kolekcje (m.in. blokada odświeżania `meta`) są zamknięte.
     match /{document=**} {
       allow read, write: if false;
