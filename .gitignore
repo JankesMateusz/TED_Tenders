@@ -27,3 +27,6 @@ yarn-error.log*
 .firebase/
 functions/node_modules/
 functions/lib/
+
+# Eksporty analiz do pilotażu (TT-11) zawierają tytuły i nazwy zamawiających
+analizy-*.csv
