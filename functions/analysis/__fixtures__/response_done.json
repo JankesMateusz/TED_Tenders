@@ -1,0 +1,100 @@
+{
+  "contract_version": "1",
+  "request_id": "E_ZAMOWIENIA_2026-BZP-00123456_r7f3a",
+  "status": "done",
+  "engine_version": "1.1.0",
+  "prompt_version": "5229c5a5",
+  "model": "gemini-3.5-flash-lite",
+  "input_hash": "sha256:0e1d14d718bd03d32d004ec0f59051a118f2ab60478a8396b5dd4da198ca28c0",
+  "downloads": [
+    {
+      "path": "SWZ/Załącznik nr 2 - OPZ.txt",
+      "status": "ok",
+      "bytes": 105
+    },
+    {
+      "path": "Część 1/formularz cenowy.txt",
+      "status": "ok",
+      "bytes": 48
+    }
+  ],
+  "result": {
+    "verdict": "WPISAĆ",
+    "reasons": [
+      "LAPTOP: 40 szt. (próg 10), części: ['1']"
+    ],
+    "procedure_type": "PRZETARG",
+    "acquisition_form": "ZAKUP",
+    "items": [
+      {
+        "category": "LAPTOP",
+        "name": "Laptop",
+        "quantity": 40,
+        "part": "1",
+        "threshold": 10,
+        "bundled": false,
+        "option": false,
+        "quantity_conflict": "",
+        "source_file": "SWZ/Załącznik nr 2 - OPZ.txt",
+        "quote": "dostawa 40 szt. laptopów",
+        "confidence": "WYSOKA"
+      }
+    ],
+    "files": [
+      {
+        "name": "Część 1/formularz cenowy.txt",
+        "role": "FORMULARZ_CENOWY",
+        "status": "użyty",
+        "note": null,
+        "ocr": false
+      },
+      {
+        "name": "SWZ/Załącznik nr 2 - OPZ.txt",
+        "role": "OPZ",
+        "status": "użyty",
+        "note": null,
+        "ocr": false
+      }
+    ],
+    "warnings": [],
+    "coverage": {
+      "unreadable": [],
+      "partial": [],
+      "skipped_by_name": [],
+      "archive_problems": [],
+      "truncated": [],
+      "keyword_hits": [],
+      "missing_inputs": []
+    },
+    "engine_version": "1.1.0",
+    "prompt_version": "5229c5a5",
+    "usage": {
+      "input_tokens": 42000,
+      "output_tokens": 1700,
+      "cached": false,
+      "thinking_tokens": 900,
+      "cost_usd": 0.0191
+    },
+    "seconds": 0.0,
+    "extraction": {
+      "procedure_type": "PRZETARG",
+      "acquisition_form": "ZAKUP",
+      "warnings": [],
+      "items": [
+        {
+          "category": "LAPTOP",
+          "name": "Laptop",
+          "quantity": 40,
+          "part": "1",
+          "spec_summary": "Intel Core i5",
+          "print_formats_mentioned": [],
+          "confidence": "WYSOKA",
+          "bundled_with_other_item": false,
+          "source_file": "SWZ/Załącznik nr 2 - OPZ.txt",
+          "quote": "dostawa 40 szt. laptopów"
+        }
+      ]
+    }
+  },
+  "error": null
+}
