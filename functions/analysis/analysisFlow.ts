@@ -6,6 +6,8 @@ import { mapResponse } from './analysisMapper';
 import { AnalyzeRequest, CONTRACT_VERSION, ErrorCode } from './contract';
 import { ResolverError, ResolverResult } from './resolver';
 import { TenderRecord } from '../tenders/model';
+import { nextCheckTime, MAX_CHECKS } from './docsCheck/schedule';
+import { changedPaths, evaluateQuiet, shouldScheduleStaleCheck, staleCheckTime } from './waiting';
 
 /**
  * Rdzeń `analyzeTender` i `runAnalysis` (plan 3.4). Wszystkie zależności zewnętrzne (resolver, usługa, kolejka, zegar,
@@ -20,10 +22,20 @@ export const MAX_ATTEMPTS = 3;
 
 export type AnalysisStatus = 'queued' | 'resolving' | 'waiting_documents' | 'analyzing' | 'done' | 'failed' | 'needs_manual';
 const ACTIVE: AnalysisStatus[] = ['queued', 'resolving', 'analyzing'];
+/** Stany bez wyniku końcowego: `finishedAt` w podsumowaniu zostaje pusty. */
+const UNFINISHED: AnalysisStatus[] = [...ACTIVE, 'waiting_documents'];
 
-export interface AnalysisPayload { docId: string; runId: string }
+/**
+ * Zadanie kolejki. `check` numeruje ponowne sprawdzenia podczas czekania na dokumenty (1, 2, ...), a `kind: 'stale'`
+ * oznacza kontrolę listy plików po zakończonej analizie.
+ */
+export interface AnalysisPayload { docId: string; runId: string; check?: number; kind?: 'stale' }
 
-export interface RequestInput { docId: string; force?: boolean; uid: string; email: string }
+export interface RequestInput {
+  docId: string; force?: boolean; uid: string; email: string;
+  /** „Analizuj teraz mimo to": pomija czekanie na warunek spokoju, wynik dostaje flagę `documentsMaybeIncomplete`. */
+  skipQuiet?: boolean;
+}
 export type RequestOutcome =
   | { state: 'queued'; runId: string }
   | { state: 'already-running' }
@@ -34,7 +46,8 @@ export interface FlowDeps {
   now: () => Date;
   enabled: () => boolean;
   dailyLimit: () => number;
-  enqueue: (payload: AnalysisPayload) => Promise<void>;
+  enqueue: (payload: AnalysisPayload, when?: Date) => Promise<void>;
+  quietMinutes: () => number;
   resolve: (tender: TenderRecord) => Promise<ResolverResult>;
   analyze: Analyze;
 }
@@ -47,10 +60,11 @@ export const warsawDay = (moment: Date): string => new Intl.DateTimeFormat('en-C
 export const budgetPath = (moment: Date): string => `meta/analysisBudget_${warsawDay(moment)}`;
 
 const newRunId = (): string => randomBytes(4).toString('hex');
-export const taskIdFor = ({ docId, runId }: AnalysisPayload): string => `${docId.replace(/[^A-Za-z0-9_-]/g, '_')}_${runId}`;
+export const taskIdFor = ({ docId, runId, check, kind }: AnalysisPayload): string =>
+  `${docId.replace(/[^A-Za-z0-9_-]/g, '_')}_${runId}${kind === 'stale' ? '_stale' : check ? `_c${check}` : ''}`;
 
 const summary = (status: AnalysisStatus, verdict: string | null, errorCode: string | null, now: Date) => ({
-  status, verdict, errorCode, finishedAt: ACTIVE.includes(status) ? null : Timestamp.fromDate(now),
+  status, verdict, errorCode, finishedAt: UNFINISHED.includes(status) ? null : Timestamp.fromDate(now),
 });
 
 /** `analyzeTender`: sprawdza stan i budżet, zakłada przebieg `queued` i kolejkuje zadanie. */
@@ -71,7 +85,7 @@ export const requestAnalysis = async (input: RequestInput, deps: FlowDeps): Prom
     if (current && ACTIVE.includes(current.status) && current.leaseUntil && current.leaseUntil.toMillis() > now.getTime()) {
       return { state: 'already-running' };
     }
-    if (current?.status === 'waiting_documents' && !input.force) {
+    if (current?.status === 'waiting_documents' && !input.force && !input.skipQuiet) {
       return { state: 'waiting', nextCheckAt: current.waiting?.nextCheckAt?.toDate().toISOString() };
     }
     if (current && !input.force && ['done', 'failed', 'needs_manual'].includes(current.status)) return { state: 'exists' };
@@ -96,7 +110,7 @@ export const requestAnalysis = async (input: RequestInput, deps: FlowDeps): Prom
       status: 'queued', runId, attempt: 0,
       leaseUntil: Timestamp.fromMillis(now.getTime() + LEASE_MS),
       requestedBy: input.uid, requestedByEmail: input.email, requestedAt: Timestamp.fromDate(now),
-      startedAt: null, finishedAt: null, error: null, waiting: null, stale: null, budgetCounted: false,
+      startedAt: null, finishedAt: null, error: null, waiting: null, stale: null, budgetCounted: false, skipQuiet: input.skipQuiet === true, documentsMaybeIncomplete: false,
       previous, expireAt: t.expireAt ?? null,
     });
     tx.update(tenderRef, { analysisSummary: summary('queued', current?.result?.verdict ?? null, null, now) });
@@ -149,7 +163,11 @@ export const processAnalysis = async (payload: AnalysisPayload, attempt: number,
   const ref = db.doc(`analyses/${payload.docId}`);
   const current = (await ref.get()).data();
   if (!current || current.runId !== payload.runId) return; // przebieg zastąpiony nowszym
-  if (['done', 'failed', 'needs_manual', 'waiting_documents'].includes(current.status)) return; // zadanie ponowione po zakończeniu
+  if (payload.kind === 'stale') return processStaleCheck(payload, current, deps);
+  if (['done', 'failed', 'needs_manual'].includes(current.status)) return; // zadanie ponowione po zakończeniu
+  // Zadanie czekania jest ważne tylko dla następnego numeru sprawdzenia; stare lub zdublowane nic nie robi
+  if (current.status === 'waiting_documents' && payload.check !== (current.waiting?.checks ?? 0) + 1) return;
+  const previousChecks: number = current.status === 'waiting_documents' || current.waiting ? (current.waiting?.checks ?? 0) : 0;
 
   const tenderSnapshot = await db.doc(`tenders/${payload.docId}`).get();
   const lease = Timestamp.fromMillis(now.getTime() + LEASE_MS);
@@ -171,9 +189,36 @@ export const processAnalysis = async (payload: AnalysisPayload, attempt: number,
     if (attempt < MAX_ATTEMPTS) throw error;
     return fail('RESOLVER_ERROR', 'Nie udało się pobrać listy plików z platformy, spróbuj później.');
   }
+  const checks = previousChecks + 1;
+  const firstCheckAt = current.waiting?.firstCheckAt ?? Timestamp.fromDate(now);
+  /** Przechodzi w czekanie: najpierw zadanie w kolejce (deduplikowane po numerze), potem zapis stanu. */
+  const wait = async (reason: 'NO_DOCUMENTS_YET' | 'QUIET_PERIOD', nextCheckAt: Date, fingerprint: string | null, source: { platform?: string | null; sourceUrl?: string | null }) => {
+    await deps.enqueue({ docId: payload.docId, runId: payload.runId, check: checks + 1 }, nextCheckAt);
+    await guardedUpdate(payload, {
+      status: 'waiting_documents', leaseUntil: null, error: null,
+      waiting: { reason, checks, firstCheckAt, nextCheckAt: Timestamp.fromDate(nextCheckAt), lastFingerprint: fingerprint, platform: source.platform ?? null, sourceUrl: source.sourceUrl ?? null },
+    }, summary('waiting_documents', null, null, now));
+  };
+
+  if (resolved.status === 'NO_DOCUMENTS_YET') {
+    const next = nextCheckTime(checks, now);
+    if (next) return wait('NO_DOCUMENTS_YET', next, null, resolved);
+    // Po wyczerpaniu sprawdzeń (ok. 36 h) oddajemy sprawę człowiekowi
+  }
   if (resolved.status !== 'RESOLVED') {
     return fail(resolved.status, RESOLVER_MESSAGES[resolved.status], 'needs_manual',
       { documents: { platform: resolved.platform ?? null, sourceUrl: resolved.sourceUrl ?? null, fingerprint: null, inputHash: null, files: [], excluded: [] } });
+  }
+
+  // Warunek spokoju (plan 3.6 B): analiza rusza dopiero, gdy zestaw plików przestał się zmieniać
+  let maybeIncomplete = false;
+  const quiet = evaluateQuiet({
+    files: resolved.files, fingerprint: resolved.fingerprint, lastFingerprint: current.waiting?.lastFingerprint,
+    noticePublishedAt: resolved.noticePublishedAt, now, quietMinutes: deps.quietMinutes(),
+  });
+  if (!quiet.quiet) {
+    if (current.skipQuiet === true || checks >= MAX_CHECKS) maybeIncomplete = true;
+    else return wait('QUIET_PERIOD', quiet.nextCheckAt, resolved.fingerprint, resolved);
   }
 
   // Budżet: zajmowany raz na przebieg, przed pierwszym wywołaniem usługi (ponowienia zadania go nie zużywają)
@@ -195,7 +240,7 @@ export const processAnalysis = async (payload: AnalysisPayload, attempt: number,
     platform: resolved.platform, sourceUrl: resolved.sourceUrl, fingerprint: resolved.fingerprint, inputHash: current.documents?.inputHash ?? null,
     files: resolved.files.map((file) => ({ path: file.path, url: file.url, bytes: null, status: 'pending' })), excluded: resolved.excluded,
   };
-  await guardedUpdate(payload, { status: 'analyzing', leaseUntil: lease, documents: manifestDocuments }, summary('analyzing', null, null, now));
+  await guardedUpdate(payload, { status: 'analyzing', leaseUntil: lease, documents: manifestDocuments, waiting: null, documentsMaybeIncomplete: maybeIncomplete }, summary('analyzing', null, null, now));
 
   const previous = current.previous;
   const request: AnalyzeRequest = {
@@ -242,9 +287,49 @@ export const processAnalysis = async (payload: AnalysisPayload, attempt: number,
   const costUsd = mapped.usage.costUsd;
   const written = await guardedUpdate(payload, {
     status: 'done', result: mapped.result, engine: mapped.engine, usage: mapped.usage, documents, error: null, unchanged: false,
-    finishedAt: Timestamp.fromDate(now), checkedAt: Timestamp.fromDate(now), leaseUntil: null,
+    finishedAt: Timestamp.fromDate(now), checkedAt: Timestamp.fromDate(now), leaseUntil: null, documentsMaybeIncomplete: maybeIncomplete,
   }, summary('done', mapped.result.verdict, null, now));
   if (!written) return;
   await db.doc(`analyses/${payload.docId}/private/raw`).set({ ...mapped.raw, runId: payload.runId, expireAt: current.expireAt ?? null });
   if (costUsd > 0) await db.doc(budgetPath(now)).set({ costUsd: FieldValue.increment(costUsd) }, { merge: true });
+
+  // Kontrola po analizie (plan 3.6 D): świeże ogłoszenie mogło dostać kolejne pliki po naszym pobraniu
+  if (shouldScheduleStaleCheck(resolved.noticePublishedAt, now)) {
+    try {
+      await deps.enqueue({ docId: payload.docId, runId: payload.runId, kind: 'stale' }, staleCheckTime(now));
+    } catch (error) {
+      console.warn('Nie udało się zaplanować kontroli po analizie', payload.docId, error); // wynik jest już zapisany
+    }
+  }
+};
+
+/** Kontrola po analizie: tylko resolver. Zmiana listy plików oznacza wynik jako nieaktualny, bez ponownej analizy i bez kosztu. */
+const processStaleCheck = async (payload: AnalysisPayload, current: FirebaseFirestore.DocumentData, deps: FlowDeps): Promise<void> => {
+  if (current.status !== 'done' || !current.documents?.fingerprint) return;
+  const tender = await dbOf().doc(`tenders/${payload.docId}`).get();
+  if (!tender.exists) return;
+  const resolved = await deps.resolve(tender.data() as TenderRecord); // błąd platformy: zadanie zostanie ponowione
+  if (resolved.status !== 'RESOLVED' || resolved.fingerprint === current.documents.fingerprint) return;
+  const before = (current.documents.files as { path: string }[]).map((file) => file.path);
+  await guardedUpdate(payload, {
+    stale: { detectedAt: Timestamp.fromDate(deps.now()), changedFiles: changedPaths(before, resolved.files.map((file) => file.path)) },
+  });
+};
+
+/** Anulowanie czekania na dokumenty z karty przetargu. Zwraca true, jeśli przetarg rzeczywiście czekał. */
+export const cancelWaiting = async (docId: string, deps: Pick<FlowDeps, 'now'>): Promise<boolean> => {
+  const db = dbOf();
+  const now = deps.now();
+  return db.runTransaction(async (tx) => {
+    const ref = db.doc(`analyses/${docId}`);
+    const tenderRef = db.doc(`tenders/${docId}`);
+    const [analysis, tender] = await Promise.all([tx.get(ref), tx.get(tenderRef)]);
+    if (analysis.data()?.status !== 'waiting_documents') return false;
+    tx.update(ref, {
+      status: 'needs_manual', cancelled: true, leaseUntil: null, finishedAt: Timestamp.fromDate(now),
+      error: { code: 'NO_DOCUMENTS_YET', message: 'Czekanie na dokumenty zostało anulowane.' },
+    });
+    if (tender.exists) tx.update(tenderRef, { analysisSummary: summary('needs_manual', null, 'NO_DOCUMENTS_YET', now) });
+    return true;
+  });
 };

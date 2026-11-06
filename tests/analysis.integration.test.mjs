@@ -11,7 +11,7 @@ const admin = requireFromFunctions('firebase-admin');
 admin.initializeApp({ projectId: PROJECT_ID });
 const db = admin.firestore();
 
-const { requestAnalysis, processAnalysis, budgetPath, MAX_ATTEMPTS } = await import('../functions/lib/analysis/analysisFlow.js');
+const { requestAnalysis, processAnalysis, cancelWaiting, budgetPath, MAX_ATTEMPTS } = await import('../functions/lib/analysis/analysisFlow.js');
 const { AnalyzerHttpError } = await import('../functions/lib/analysis/analyzerClient.js');
 const { ResolverError } = await import('../functions/lib/analysis/resolver/index.js');
 
@@ -23,6 +23,7 @@ const EXPIRE = admin.firestore.Timestamp.fromDate(new Date('2026-12-09T10:00:00Z
 
 const resolved = {
     status: 'RESOLVED', platform: 'ezamowienia', sourceUrl: 'https://ezamowienia.gov.pl/x', excluded: [], fingerprint: 'fp1',
+    noticePublishedAt: '2026-11-01T08:00:00Z', // stare ogłoszenie: warunek spokoju spełniony od razu
     files: [
         { path: 'SWZ/Załącznik nr 2 - OPZ.txt', url: 'https://ezamowienia.gov.pl/a', platformFileId: '1' },
         { path: 'Część 1/formularz cenowy.txt', url: 'https://ezamowienia.gov.pl/b', platformFileId: '2' }
@@ -30,13 +31,14 @@ const resolved = {
 };
 
 const makeDeps = ({ resolve = async () => resolved, analyze = async () => fixture('response_done.json'), limit = 10, enabled = true } = {}) => {
-    const state = { queued: [], requests: [] };
+    const state = { queued: [], scheduled: [], requests: [] };
     return {
         state,
         now: () => NOW,
         enabled: () => enabled,
         dailyLimit: () => limit,
-        enqueue: async (payload) => { state.queued.push(payload); },
+        quietMinutes: () => 60,
+        enqueue: async (payload, when) => { if (when) state.scheduled.push({ payload, when }); else state.queued.push(payload); },
         resolve,
         analyze: async (request) => { state.requests.push(request); return analyze(request); }
     };
@@ -125,10 +127,10 @@ describe('analiza przetargu', () => {
         assert.equal(request.skip_if_unchanged, undefined);
     });
 
-    it('brak dokumentów i nieobsługiwana platforma: needs_manual, bez wywołania usługi i bez budżetu', async () => {
-        for (const [status, platform] of [['NO_DOCUMENTS_YET', 'ezamowienia'], ['UNSUPPORTED_PLATFORM', undefined]]) {
+    it('nieobsługiwana platforma i profil zamawiającego: needs_manual, bez wywołania usługi i bez budżetu', async () => {
+        for (const status of ['UNSUPPORTED_PLATFORM', 'PROFILE_NOT_MATCHED', 'NO_SOURCE_URL']) {
             await db.doc(`analyses/${DOC_ID}`).delete();
-            const deps = makeDeps({ resolve: async () => ({ status, note: 'n', sourceUrl: 'https://x', platform }) });
+            const deps = makeDeps({ resolve: async () => ({ status, note: 'n', sourceUrl: 'https://x' }) });
             await queueAndRun(deps);
             const analysis = await analysisOf();
             assert.equal(analysis.status, 'needs_manual');
@@ -238,5 +240,157 @@ describe('analiza przetargu', () => {
         await processAnalysis(deps.state.queued[0], 1, deps);
         assert.equal((await analysisOf()).error.code, 'BUDGET_EXHAUSTED');
         assert.equal(deps.state.requests.length, 0);
+    });
+
+    describe('czekanie na dokumenty (TT-14)', () => {
+        const none = { status: 'NO_DOCUMENTS_YET', note: 'n', platform: 'ezamowienia', sourceUrl: 'https://ezamowienia.gov.pl/x' };
+        const recent = (extra = {}) => ({
+            ...resolved, noticePublishedAt: '2026-11-09T11:00:00', fingerprint: 'fp-recent',
+            files: [{ path: 'a.pdf', url: 'https://ezamowienia.gov.pl/a', platformFileId: '1', publishedAt: '2026-11-09T11:30:00' }], ...extra
+        });
+
+        it('brak dokumentów: waiting_documents, następne sprawdzenie +1 h, bez budżetu i bez usługi', async () => {
+            const deps = makeDeps({ resolve: async () => none });
+            await requestAnalysis(input(), deps);
+            await processAnalysis(deps.state.queued[0], 1, deps);
+
+            const analysis = await analysisOf();
+            assert.equal(analysis.status, 'waiting_documents');
+            assert.equal(analysis.waiting.reason, 'NO_DOCUMENTS_YET');
+            assert.equal(analysis.waiting.checks, 1);
+            assert.equal(analysis.waiting.sourceUrl, 'https://ezamowienia.gov.pl/x');
+            assert.equal(analysis.waiting.nextCheckAt.toDate().toISOString(), '2026-11-09T11:00:00.000Z');
+            assert.equal(analysis.leaseUntil, null);
+            assert.equal((await tenderOf()).analysisSummary.status, 'waiting_documents');
+            assert.deepEqual(deps.state.scheduled.map((item) => [item.payload.check, item.when.toISOString()]), [[2, '2026-11-09T11:00:00.000Z']]);
+            assert.equal(deps.state.requests.length, 0);
+            assert.equal(await budgetOf(), undefined);
+
+            // kolejne zlecenie bez force: informacja o czekaniu, bez nowego przebiegu
+            const again = await requestAnalysis(input(), deps);
+            assert.equal(again.state, 'waiting');
+            assert.equal(again.nextCheckAt, '2026-11-09T11:00:00.000Z');
+        });
+
+        it('pliki się pojawiły: kolejne sprawdzenie kończy się analizą, a zdublowane lub stare zadanie nic nie robi', async () => {
+            let current = none;
+            const deps = makeDeps({ resolve: async () => current });
+            await requestAnalysis(input(), deps);
+            const first = deps.state.queued[0];
+            await processAnalysis(first, 1, deps);
+            await processAnalysis(first, 1, deps); // zadanie bez numeru sprawdzenia przy stanie czekania: ignorowane
+            assert.equal(deps.state.scheduled.length, 1);
+
+            current = resolved;
+            const second = deps.state.scheduled[0].payload;
+            await processAnalysis(second, 1, deps);
+            const analysis = await analysisOf();
+            assert.equal(analysis.status, 'done');
+            assert.equal(analysis.waiting, null);
+            assert.equal((await budgetOf()).count, 1);
+            await processAnalysis(second, 1, deps); // zdublowane po zakończeniu
+            assert.equal(deps.state.requests.length, 1);
+        });
+
+        it('po wyczerpaniu sprawdzeń (ok. 36 h): needs_manual NO_DOCUMENTS_YET', async () => {
+            const deps = makeDeps({ resolve: async () => none });
+            await requestAnalysis(input(), deps);
+            await db.doc(`analyses/${DOC_ID}`).update({
+                status: 'waiting_documents', waiting: { reason: 'NO_DOCUMENTS_YET', checks: 5, firstCheckAt: admin.firestore.Timestamp.fromDate(NOW) }
+            });
+            await processAnalysis({ ...deps.state.queued[0], check: 6 }, 1, deps);
+            const analysis = await analysisOf();
+            assert.equal(analysis.status, 'needs_manual');
+            assert.equal(analysis.error.code, 'NO_DOCUMENTS_YET');
+            assert.equal(deps.state.scheduled.length, 0);
+        });
+
+        it('pliki dodane przed chwilą: czeka QUIET_MINUTES od najnowszego pliku, bez budżetu', async () => {
+            const deps = makeDeps({ resolve: async () => recent() });
+            await requestAnalysis(input(), deps);
+            await processAnalysis(deps.state.queued[0], 1, deps);
+            const analysis = await analysisOf();
+            assert.equal(analysis.status, 'waiting_documents');
+            assert.equal(analysis.waiting.reason, 'QUIET_PERIOD');
+            // plik z 11:30 czasu polskiego (10:30Z) + 60 min = 11:30Z
+            assert.equal(analysis.waiting.nextCheckAt.toDate().toISOString(), '2026-11-09T11:30:00.000Z');
+            assert.equal(deps.state.requests.length, 0);
+            assert.equal(await budgetOf(), undefined);
+        });
+
+        it('analizuj teraz mimo to: ruszy od razu i oznacza wynik jako możliwie niepełny', async () => {
+            const deps = makeDeps({ resolve: async () => recent() });
+            await requestAnalysis(input(), deps);
+            await processAnalysis(deps.state.queued[0], 1, deps);
+            assert.equal((await analysisOf()).status, 'waiting_documents');
+
+            const outcome = await requestAnalysis(input({ skipQuiet: true }), deps);
+            assert.equal(outcome.state, 'queued');
+            await processAnalysis(deps.state.queued.at(-1), 1, deps);
+            const analysis = await analysisOf();
+            assert.equal(analysis.status, 'done');
+            assert.equal(analysis.documentsMaybeIncomplete, true);
+            assert.equal(deps.state.requests.length, 1);
+        });
+
+        it('platforma bez dat plików: dwa kolejne sprawdzenia z tym samym odciskiem spełniają warunek spokoju', async () => {
+            const undated = { ...resolved, noticePublishedAt: '2026-11-09T11:00:00', fingerprint: 'fp-undated' };
+            const deps = makeDeps({ resolve: async () => undated });
+            await requestAnalysis(input(), deps);
+            await processAnalysis(deps.state.queued[0], 1, deps);
+            const waiting = await analysisOf();
+            assert.equal(waiting.status, 'waiting_documents');
+            assert.equal(waiting.waiting.lastFingerprint, 'fp-undated');
+            await processAnalysis(deps.state.scheduled[0].payload, 1, deps);
+            assert.equal((await analysisOf()).status, 'done');
+        });
+
+        it('anulowanie czekania: needs_manual, późniejsze zadanie nic nie robi, a poza czekaniem zwraca false', async () => {
+            const deps = makeDeps({ resolve: async () => none });
+            await requestAnalysis(input(), deps);
+            await processAnalysis(deps.state.queued[0], 1, deps);
+
+            assert.equal(await cancelWaiting(DOC_ID, deps), true);
+            const analysis = await analysisOf();
+            assert.equal(analysis.status, 'needs_manual');
+            assert.equal(analysis.cancelled, true);
+            assert.equal((await tenderOf()).analysisSummary.status, 'needs_manual');
+            await processAnalysis(deps.state.scheduled[0].payload, 1, deps);
+            assert.equal((await analysisOf()).status, 'needs_manual');
+            assert.equal(await cancelWaiting(DOC_ID, deps), false);
+        });
+
+        it('świeże ogłoszenie: po analizie planuje kontrolę na następny dzień roboczy 9:00, a zmiana listy plików oznacza wynik jako nieaktualny', async () => {
+            const initial = recent({ files: [{ path: 'a.pdf', url: 'https://ezamowienia.gov.pl/a', platformFileId: '1', publishedAt: '2026-11-09T09:00:00' }] });
+            let current = initial;
+            // usługa odpowiada listą pobrań zgodną z manifestem, jak w produkcji
+            const mirror = async (request) => ({ ...fixture('response_done.json'), downloads: request.files.map((file) => ({ path: file.path, status: 'ok', bytes: 1 })) });
+            const deps = makeDeps({ resolve: async () => current, analyze: mirror });
+            await requestAnalysis(input(), deps);
+            await processAnalysis(deps.state.queued[0], 1, deps);
+            assert.equal((await analysisOf()).status, 'done');
+
+            const stale = deps.state.scheduled.find((item) => item.payload.kind === 'stale');
+            assert.equal(stale.when.toISOString(), '2026-11-10T08:00:00.000Z'); // wtorek 9:00 w Warszawie
+
+            // bez zmian: brak flagi
+            await processAnalysis(stale.payload, 1, deps);
+            assert.equal((await analysisOf()).stale, null);
+
+            // doszedł plik: nieaktualny, z listą zmian; wynik zostaje
+            current = { ...initial, fingerprint: 'fp-new', files: [...initial.files, { path: 'OPZ.docx', url: 'https://ezamowienia.gov.pl/c', platformFileId: '3', publishedAt: '2026-11-09T12:00:00' }] };
+            await processAnalysis(stale.payload, 1, deps);
+            const analysis = await analysisOf();
+            assert.deepEqual(analysis.stale.changedFiles, ['OPZ.docx']);
+            assert.ok(analysis.stale.detectedAt);
+            assert.equal(analysis.status, 'done');
+            assert.equal(analysis.result.verdict, 'WPISAĆ');
+        });
+
+        it('stare ogłoszenie nie dostaje kontroli po analizie', async () => {
+            const deps = makeDeps();
+            await queueAndRun(deps);
+            assert.equal(deps.state.scheduled.length, 0);
+        });
     });
 });
