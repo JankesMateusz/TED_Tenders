@@ -262,6 +262,7 @@ describe('analiza przetargu', () => {
             assert.equal(analysis.waiting.nextCheckAt.toDate().toISOString(), '2026-11-09T11:00:00.000Z');
             assert.equal(analysis.leaseUntil, null);
             assert.equal((await tenderOf()).analysisSummary.status, 'waiting_documents');
+            assert.equal((await tenderOf()).analysisSummary.nextCheckAt.toDate().toISOString(), '2026-11-09T11:00:00.000Z');
             assert.deepEqual(deps.state.scheduled.map((item) => [item.payload.check, item.when.toISOString()]), [[2, '2026-11-09T11:00:00.000Z']]);
             assert.equal(deps.state.requests.length, 0);
             assert.equal(await budgetOf(), undefined);
@@ -330,6 +331,7 @@ describe('analiza przetargu', () => {
             const analysis = await analysisOf();
             assert.equal(analysis.status, 'done');
             assert.equal(analysis.documentsMaybeIncomplete, true);
+            assert.equal((await tenderOf()).analysisSummary.maybeIncomplete, true);
             assert.equal(deps.state.requests.length, 1);
         });
 
@@ -382,6 +384,8 @@ describe('analiza przetargu', () => {
             await processAnalysis(stale.payload, 1, deps);
             const analysis = await analysisOf();
             assert.deepEqual(analysis.stale.changedFiles, ['OPZ.docx']);
+            assert.equal((await tenderOf()).analysisSummary.stale, true);
+            assert.equal((await tenderOf()).analysisSummary.verdict, 'WPISAĆ');
             assert.ok(analysis.stale.detectedAt);
             assert.equal(analysis.status, 'done');
             assert.equal(analysis.result.verdict, 'WPISAĆ');

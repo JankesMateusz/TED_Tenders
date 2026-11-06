@@ -63,8 +63,17 @@ const newRunId = (): string => randomBytes(4).toString('hex');
 export const taskIdFor = ({ docId, runId, check, kind }: AnalysisPayload): string =>
   `${docId.replace(/[^A-Za-z0-9_-]/g, '_')}_${runId}${kind === 'stale' ? '_stale' : check ? `_c${check}` : ''}`;
 
-const summary = (status: AnalysisStatus, verdict: string | null, errorCode: string | null, now: Date) => ({
+/**
+ * Skrót stanu na przetargu (`tenders/{docId}.analysisSummary`): lista pokazuje plakietkę bez osobnych nasłuchów.
+ * `nextCheckAt` (czekanie), `maybeIncomplete` i `stale` pozwalają karcie opisać stan bez czytania pełnego wyniku.
+ */
+const summary = (
+  status: AnalysisStatus, verdict: string | null, errorCode: string | null, now: Date,
+  extra: { nextCheckAt?: Date; maybeIncomplete?: boolean } = {},
+) => ({
   status, verdict, errorCode, finishedAt: UNFINISHED.includes(status) ? null : Timestamp.fromDate(now),
+  ...(extra.nextCheckAt && { nextCheckAt: Timestamp.fromDate(extra.nextCheckAt) }),
+  ...(extra.maybeIncomplete && { maybeIncomplete: true }),
 });
 
 /** `analyzeTender`: sprawdza stan i budżet, zakłada przebieg `queued` i kolejkuje zadanie. */
@@ -197,7 +206,7 @@ export const processAnalysis = async (payload: AnalysisPayload, attempt: number,
     await guardedUpdate(payload, {
       status: 'waiting_documents', leaseUntil: null, error: null,
       waiting: { reason, checks, firstCheckAt, nextCheckAt: Timestamp.fromDate(nextCheckAt), lastFingerprint: fingerprint, platform: source.platform ?? null, sourceUrl: source.sourceUrl ?? null },
-    }, summary('waiting_documents', null, null, now));
+    }, summary('waiting_documents', null, null, now, { nextCheckAt }));
   };
 
   if (resolved.status === 'NO_DOCUMENTS_YET') {
@@ -280,7 +289,7 @@ export const processAnalysis = async (payload: AnalysisPayload, attempt: number,
     const kept = current.result;
     await guardedUpdate(payload, {
       status: 'done', checkedAt: Timestamp.fromDate(now), finishedAt: Timestamp.fromDate(now), leaseUntil: null, error: null, unchanged: true, documents,
-    }, summary('done', kept?.verdict ?? null, null, now));
+    }, summary('done', kept?.verdict ?? null, null, now, { maybeIncomplete }));
     return;
   }
 
@@ -288,7 +297,7 @@ export const processAnalysis = async (payload: AnalysisPayload, attempt: number,
   const written = await guardedUpdate(payload, {
     status: 'done', result: mapped.result, engine: mapped.engine, usage: mapped.usage, documents, error: null, unchanged: false,
     finishedAt: Timestamp.fromDate(now), checkedAt: Timestamp.fromDate(now), leaseUntil: null, documentsMaybeIncomplete: maybeIncomplete,
-  }, summary('done', mapped.result.verdict, null, now));
+  }, summary('done', mapped.result.verdict, null, now, { maybeIncomplete }));
   if (!written) return;
   await db.doc(`analyses/${payload.docId}/private/raw`).set({ ...mapped.raw, runId: payload.runId, expireAt: current.expireAt ?? null });
   if (costUsd > 0) await db.doc(budgetPath(now)).set({ costUsd: FieldValue.increment(costUsd) }, { merge: true });
@@ -311,9 +320,15 @@ const processStaleCheck = async (payload: AnalysisPayload, current: FirebaseFire
   const resolved = await deps.resolve(tender.data() as TenderRecord); // błąd platformy: zadanie zostanie ponowione
   if (resolved.status !== 'RESOLVED' || resolved.fingerprint === current.documents.fingerprint) return;
   const before = (current.documents.files as { path: string }[]).map((file) => file.path);
-  await guardedUpdate(payload, {
+  const marked = await guardedUpdate(payload, {
     stale: { detectedAt: Timestamp.fromDate(deps.now()), changedFiles: changedPaths(before, resolved.files.map((file) => file.path)) },
   });
+  if (!marked) return;
+  try {
+    await dbOf().doc(`tenders/${payload.docId}`).update({ 'analysisSummary.stale': true });
+  } catch (error) {
+    if ((error as { code?: number }).code !== 5) throw error; // przetarg wygasł w międzyczasie
+  }
 };
 
 /** Anulowanie czekania na dokumenty z karty przetargu. Zwraca true, jeśli przetarg rzeczywiście czekał. */
