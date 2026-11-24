@@ -18,6 +18,7 @@ from fastapi.responses import JSONResponse
 from starlette.concurrency import run_in_threadpool
 
 from .. import engine_version
+from ..config import load_env
 from ..llm import CachedProvider, GeminiProvider, LLMError, LLMProvider
 from ..manifest import analyze_manifest
 from .errors import error_body, http_status_for
@@ -27,6 +28,7 @@ log = logging.getLogger("tender_explorer.service")
 
 
 def default_provider() -> LLMProvider:
+    load_env()  # lokalnie klucz z analyzer/.env; w chmurze zmienne środowiskowe mają pierwszeństwo
     key = os.environ.get("GEMINI_API_KEY")
     if not key:
         raise LLMError("Brak GEMINI_API_KEY.")

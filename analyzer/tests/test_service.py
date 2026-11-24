@@ -49,6 +49,7 @@ def test_zaden_plik_nie_pobrany_to_200_failed():
 
 def test_brak_klucza_modelu_to_500_config(monkeypatch):
     monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    monkeypatch.setattr("tender_explorer.service.app.load_env", lambda: None)
     app = create_app(provider_factory=default_provider, fetcher=lambda e, l: b"x")
     r = TestClient(app).post("/v1/analyze", json=URL_BODY)
     assert r.status_code == 500 and r.json()["error"]["code"] == "CONFIG_ERROR"
