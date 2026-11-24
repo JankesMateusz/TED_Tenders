@@ -3,7 +3,7 @@ import { TenderSource } from '../types/TenderSource';
 import { getSourceConfig, getOrderTypeConfig, OrderType } from '../utils/tenderSources';
 import { DEFAULT_ORDER_TYPES } from '../constants';
 import { FacetCounts, SortOrder, StatusFilters } from '../utils/tenderFilters';
-import { ALL_SOURCES } from '../utils/persistedFilters';
+import { ALL_SOURCES, isQueueStatusFilter } from '../utils/persistedFilters';
 import { STATUS_CONFIG, TENDER_STATUSES, UNMARKED_COLOR } from '../utils/tenderStatus';
 import { TenderLabel } from '../types/TenderLabel';
 import { DocsFilter } from '../types/DocsCheck';
@@ -12,6 +12,7 @@ import { LABEL_CONFIG, TENDER_LABELS } from '../utils/tenderLabels';
 import { ActiveFilterChip } from '../utils/activeFilters';
 import { ActiveFilterChips } from './ActiveFilterChips';
 import { FilterPopover, FilterPopoverOption } from './FilterPopover';
+import { FiltersSheet, FilterSheetGroup } from './FiltersSheet';
 import styles from './Tenders.module.css';
 
 const STATUS_FILTER_KEYS: Array<keyof StatusFilters> = [...TENDER_STATUSES, 'unmarked'];
@@ -52,6 +53,8 @@ interface FiltersPanelProps {
     hiddenAdvertisersCount: number;
     showHiddenAdvertisers: boolean;
     onShowHiddenAdvertisersChange: (show: boolean) => void;
+    /** False dla gościa: statusy i etykiety są dla niego niewidoczne, więc nie ma po czym filtrować. */
+    showStatusFilters?: boolean;
 }
 
 export const FiltersPanel: React.FC<FiltersPanelProps> = ({
@@ -75,7 +78,8 @@ export const FiltersPanel: React.FC<FiltersPanelProps> = ({
     onClearFilters,
     hiddenAdvertisersCount,
     showHiddenAdvertisers,
-    onShowHiddenAdvertisersChange
+    onShowHiddenAdvertisersChange,
+    showStatusFilters = true
 }) => {
     const statusOptions: FilterPopoverOption[] = STATUS_FILTER_KEYS.map((key) => ({
         key,
@@ -126,25 +130,61 @@ export const FiltersPanel: React.FC<FiltersPanelProps> = ({
         selected < total ? selected : undefined;
     const selectedStatusCount = STATUS_FILTER_KEYS.filter((key) => statusFilters[key]).length;
 
+    // Te same grupy trafiają do arkusza filtrów na telefonie, więc logika wyboru jest jedna
+    const statusSheetGroups: FilterSheetGroup[] = [
+        {
+            key: 'status',
+            label: 'Status',
+            options: statusOptions,
+            onToggle: (key) => onStatusFilterChange(key as keyof StatusFilters),
+            footerAction: { label: 'Pokaż wszystkie statusy', onClick: onShowAllStatuses }
+        },
+        { key: 'labels', label: 'Etykiety', options: labelOptions, onToggle: (key) => onLabelToggle(key as TenderLabel) }
+    ];
+    const sheetGroups: FilterSheetGroup[] = [
+        ...(showStatusFilters ? statusSheetGroups : []),
+        { key: 'docs', label: 'Dokumenty', options: docsOptions, onToggle: (key) => onDocsToggle(key as DocsFilter) },
+        { key: 'sources', label: 'Źródło', options: sourceOptions, onToggle: (key) => onSourceToggle(key as TenderSource) },
+        { key: 'orderTypes', label: 'Typ', options: orderTypeOptions, onToggle: (key) => onOrderTypeToggle(key as OrderType) }
+    ];
+
     return (
         <>
-            <div className={styles.toolbar}>
-                <FilterPopover
-                    label="Status"
-                    options={statusOptions}
-                    onToggle={(key) => onStatusFilterChange(key as keyof StatusFilters)}
-                    badge={selectedStatusCount}
-                >
-                    <button type="button" className={styles.popoverFooter} onClick={onShowAllStatuses}>
-                        Pokaż wszystkie statusy
-                    </button>
-                </FilterPopover>
-                <FilterPopover
-                    label="Etykiety"
-                    options={labelOptions}
-                    onToggle={(key) => onLabelToggle(key as TenderLabel)}
-                    badge={selectedLabels.length > 0 ? selectedLabels.length : undefined}
-                />
+                <div className={styles.toolbarMobile}>
+                    <FiltersSheet
+                        groups={sheetGroups}
+                        activeCount={activeChips.length}
+                        hasActiveFilters={hasActiveFilters}
+                        onClearFilters={onClearFilters}
+                        sortOrder={sortOrder}
+                        sortOptions={SORT_OPTIONS}
+                        onSortOrderChange={onSortOrderChange}
+                        hiddenAdvertisersCount={hiddenAdvertisersCount}
+                        showHiddenAdvertisers={showHiddenAdvertisers}
+                        onShowHiddenAdvertisersChange={onShowHiddenAdvertisersChange}
+                    />
+                </div>
+                <div className={`${styles.toolbar} ${styles.toolbarDesktop}`}>
+                    {showStatusFilters && (
+                        <>
+                        <FilterPopover
+                            label="Status"
+                            options={statusOptions}
+                            onToggle={(key) => onStatusFilterChange(key as keyof StatusFilters)}
+                            badge={selectedStatusCount}
+                        >
+                            <button type="button" className={styles.popoverFooter} onClick={onShowAllStatuses}>
+                                Pokaż wszystkie statusy
+                            </button>
+                        </FilterPopover>
+                        <FilterPopover
+                            label="Etykiety"
+                            options={labelOptions}
+                            onToggle={(key) => onLabelToggle(key as TenderLabel)}
+                            badge={selectedLabels.length > 0 ? selectedLabels.length : undefined}
+                        />
+                    </>
+                )}
                 <FilterPopover
                     label="Dokumenty"
                     options={docsOptions}
@@ -198,6 +238,8 @@ export const FiltersPanel: React.FC<FiltersPanelProps> = ({
                 onRemove={onRemoveChip}
                 hasActiveFilters={hasActiveFilters}
                 onClearFilters={onClearFilters}
+                queueActive={isQueueStatusFilter(statusFilters)}
+                onShowRated={onShowAllStatuses}
             />
         </>
     );

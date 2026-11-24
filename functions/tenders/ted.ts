@@ -22,12 +22,17 @@ const FIELDS = [
   'change-notice-version-identifier',
   'deadline-receipt-tender-date-lot',
   'document-url-lot',
+  'submission-url-lot',
   'internal-identifier-proc',
 ];
 
-/** Zapytanie o ogłoszenia o udzielenie zamówienia z Polski opublikowane danego dnia (YYYY-MM-DD). */
+/**
+ * Zapytanie o ogłoszenia o zamówieniu z Polski opublikowane danego dnia (YYYY-MM-DD).
+ * Celowo bez filtra CPV (wcześniej `classification-cpv=teeq`): odcinał on część przetargów usługowych, które
+ * należą do IT. Ogłoszenia nie-IT dostają `isIT: false` (patrz `isItTender`), a kod pobiera je razem z resztą.
+ */
 const buildQuery = (day: string): string =>
-  `buyer-country=POL AND publication-date=${day.replace(/-/g, '')} AND classification-cpv=teeq AND notice-type=cn-standard`;
+  `buyer-country=POL AND publication-date=${day.replace(/-/g, '')} AND notice-type=cn-standard`;
 
 const extractCountry = (title: string | undefined): string =>
   title?.split('–')[0].trim() || 'Nieznany kraj';
@@ -113,7 +118,8 @@ export const mapTedNotice = (raw: any, fallbackDay: string): TenderRecord | null
     cpvCodes,
     isIT: isItTender(cpvCodes),
     link: `https://ted.europa.eu/udl?uri=TED:NOTICE:${publicationNumber}:TEXT:PL:HTML`,
-    documentsUrl: extractDocumentsUrl(raw['document-url-lot']),
+    // Zamawiający często nie wypełnia adresu dokumentacji, ale podaje adres składania ofert (np. strona postępowania na eZamówieniach)
+    documentsUrl: extractDocumentsUrl(raw['document-url-lot']) ?? extractDocumentsUrl(raw['submission-url-lot']),
     referenceNumber: extractReferenceNumber(raw['internal-identifier-proc']),
     orderType: extractOrderType(raw['contract-nature']),
     buyerMainActivity: extractActivity(raw['authority-main-activity']),
