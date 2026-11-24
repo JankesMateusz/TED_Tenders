@@ -31,8 +31,13 @@ const UNFINISHED: AnalysisStatus[] = [...ACTIVE, 'waiting_documents'];
  */
 export interface AnalysisPayload { docId: string; runId: string; check?: number; kind?: 'stale' }
 
+/** Pliki wgrane ręcznie (TT-12): leżą w Storage, `gcsUri` trafia do usługi zamiast adresu z platformy. */
+export interface UploadedFiles { uploadId: string; files: { path: string; gcsUri: string; bytes: number }[] }
+
 export interface RequestInput {
   docId: string; force?: boolean; uid: string; email: string;
+  /** Analiza z ręcznie wgranych plików: pomija resolver i czekanie na dokumenty, zawsze zastępuje poprzedni wynik. */
+  upload?: UploadedFiles;
   /** „Analizuj teraz mimo to": pomija czekanie na warunek spokoju, wynik dostaje flagę `documentsMaybeIncomplete`. */
   skipQuiet?: boolean;
 }
@@ -94,10 +99,10 @@ export const requestAnalysis = async (input: RequestInput, deps: FlowDeps): Prom
     if (current && ACTIVE.includes(current.status) && current.leaseUntil && current.leaseUntil.toMillis() > now.getTime()) {
       return { state: 'already-running' };
     }
-    if (current?.status === 'waiting_documents' && !input.force && !input.skipQuiet) {
+    if (current?.status === 'waiting_documents' && !input.force && !input.skipQuiet && !input.upload) {
       return { state: 'waiting', nextCheckAt: current.waiting?.nextCheckAt?.toDate().toISOString() };
     }
-    if (current && !input.force && ['done', 'failed', 'needs_manual'].includes(current.status)) return { state: 'exists' };
+    if (current && !input.force && !input.upload && ['done', 'failed', 'needs_manual'].includes(current.status)) return { state: 'exists' };
 
     if ((budget.data()?.count ?? 0) >= deps.dailyLimit()) {
       throw new HttpsError('resource-exhausted', 'Dzienny limit analiz został wykorzystany. Spróbuj jutro.');
@@ -120,6 +125,7 @@ export const requestAnalysis = async (input: RequestInput, deps: FlowDeps): Prom
       leaseUntil: Timestamp.fromMillis(now.getTime() + LEASE_MS),
       requestedBy: input.uid, requestedByEmail: input.email, requestedAt: Timestamp.fromDate(now),
       startedAt: null, finishedAt: null, error: null, waiting: null, stale: null, budgetCounted: false, skipQuiet: input.skipQuiet === true, documentsMaybeIncomplete: false,
+      upload: input.upload ?? null,
       previous, expireAt: t.expireAt ?? null,
     });
     tx.update(tenderRef, { analysisSummary: summary('queued', current?.result?.verdict ?? null, null, now) });
@@ -145,6 +151,12 @@ const guardedUpdate = async (payload: AnalysisPayload, patch: Record<string, any
     return true;
   });
 };
+
+/** Wgrane pliki udają wynik resolvera: bez odcisku listy (nie ma co porównywać) i bez daty publikacji (brak kontroli po analizie). */
+const uploadedAsResolved = (upload: UploadedFiles): Extract<ResolverResult, { status: 'RESOLVED' }> => ({
+  status: 'RESOLVED', platform: 'upload' as never, sourceUrl: '', excluded: [], fingerprint: '',
+  files: upload.files.map((file, index) => ({ path: file.path, url: '', platformFileId: String(index) })),
+});
 
 const RESOLVER_MESSAGES: Record<string, string> = {
   NO_SOURCE_URL: 'Brak adresu dokumentacji. Otwórz ogłoszenie i sprawdź dokumentację ręcznie.',
@@ -190,9 +202,10 @@ export const processAnalysis = async (payload: AnalysisPayload, attempt: number,
     summary('resolving', null, null, now));
   if (!started) return;
 
+  const upload = current.upload as UploadedFiles | null | undefined;
   let resolved: ResolverResult;
   try {
-    resolved = await deps.resolve(tenderSnapshot.data() as TenderRecord);
+    resolved = upload ? uploadedAsResolved(upload) : await deps.resolve(tenderSnapshot.data() as TenderRecord);
   } catch (error) {
     if (!(error instanceof ResolverError)) throw error;
     if (attempt < MAX_ATTEMPTS) throw error;
@@ -221,7 +234,7 @@ export const processAnalysis = async (payload: AnalysisPayload, attempt: number,
 
   // Warunek spokoju (plan 3.6 B): analiza rusza dopiero, gdy zestaw plików przestał się zmieniać
   let maybeIncomplete = false;
-  const quiet = evaluateQuiet({
+  const quiet = upload ? { quiet: true as const } : evaluateQuiet({
     files: resolved.files, fingerprint: resolved.fingerprint, lastFingerprint: current.waiting?.lastFingerprint,
     noticePublishedAt: resolved.noticePublishedAt, now, quietMinutes: deps.quietMinutes(),
   });
@@ -247,7 +260,7 @@ export const processAnalysis = async (payload: AnalysisPayload, attempt: number,
 
   const manifestDocuments = {
     platform: resolved.platform, sourceUrl: resolved.sourceUrl, fingerprint: resolved.fingerprint, inputHash: current.documents?.inputHash ?? null,
-    files: resolved.files.map((file) => ({ path: file.path, url: file.url, bytes: null, status: 'pending' })), excluded: resolved.excluded,
+    files: resolved.files.map((file) => ({ path: file.path, url: upload ? null : file.url, bytes: null, status: 'pending' })), excluded: resolved.excluded,
   };
   await guardedUpdate(payload, { status: 'analyzing', leaseUntil: lease, documents: manifestDocuments, waiting: null, documentsMaybeIncomplete: maybeIncomplete }, summary('analyzing', null, null, now));
 
@@ -255,7 +268,9 @@ export const processAnalysis = async (payload: AnalysisPayload, attempt: number,
   const request: AnalyzeRequest = {
     contract_version: CONTRACT_VERSION,
     request_id: `${payload.docId}_${payload.runId}`,
-    files: resolved.files.map((file) => ({ path: file.path, url: file.url, expected_bytes: null })),
+    files: upload
+      ? upload.files.map((file) => ({ path: file.path, gcs_uri: file.gcsUri, expected_bytes: file.bytes }))
+      : resolved.files.map((file) => ({ path: file.path, url: file.url, expected_bytes: null })),
     // Ponowna analiza: usługa pominie model, jeśli treść i wersje silnika są te same co w poprzednim wyniku
     ...(current.result && previous?.inputHash && previous.engineVersion && previous.promptVersion && {
       skip_if_unchanged: { input_hash: previous.inputHash, engine_version: previous.engineVersion, prompt_version: previous.promptVersion },
@@ -280,7 +295,7 @@ export const processAnalysis = async (payload: AnalysisPayload, attempt: number,
   const documents = {
     ...manifestDocuments, inputHash: mapped.inputHash,
     files: mapped.downloads.map((download) => ({
-      path: download.path, url: resolved.files.find((file) => file.path === download.path)?.url ?? null, bytes: download.bytes, status: download.status,
+      path: download.path, url: upload ? null : resolved.files.find((file) => file.path === download.path)?.url ?? null, bytes: download.bytes, status: download.status,
     })),
   };
 

@@ -1,0 +1,18 @@
+rules_version = '2';
+// Pliki do ręcznej analizy (TT-12): zapis tylko dla kont z rolą (custom claim `role`), do 50 MB na plik,
+// odczyt z klienta zabroniony (czyta wyłącznie usługa analizy przez konto usługi). Lifecycle 1 dzień ustawia się na kubełku.
+service firebase.storage {
+  match /b/{bucket}/o {
+    match /analysis-uploads/{docId}/{uploadId}/{path=**} {
+      allow read: if false;
+      allow write: if request.auth != null
+        && request.auth.token.get('role', null) in ['admin', 'member']
+        && request.resource != null
+        && request.resource.size > 0
+        && request.resource.size <= 50 * 1024 * 1024;
+    }
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}

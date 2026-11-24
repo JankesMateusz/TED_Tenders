@@ -86,6 +86,26 @@ describe('analiza przetargu', () => {
         assert.equal(deps.state.queued.length, 1);
     });
 
+    it('ręcznie wgrane pliki: pomijają resolver, idą do usługi jako gcs_uri i zastępują istniejący wynik', async () => {
+        const upload = {
+            uploadId: 'up123456',
+            files: [{ path: 'Część 1/formularz cenowy.xlsx', gcsUri: 'gs://bucket/analysis-uploads/x/up123456/Część 1/formularz cenowy.xlsx', bytes: 1234 }]
+        };
+        await queueAndRun(makeDeps()); // zwykła analiza kończy się wynikiem...
+        const deps = makeDeps({ resolve: async () => { throw new Error('resolver nie powinien być wołany'); } });
+        const again = await requestAnalysis(input({ upload }), deps); // ...a wgranie zastępuje go bez force
+        assert.equal(again.state, 'queued');
+        await processAnalysis(deps.state.queued.at(-1), 1, deps);
+
+        const request = deps.state.requests.at(-1);
+        assert.deepEqual(request.files, [{ path: upload.files[0].path, gcs_uri: upload.files[0].gcsUri, expected_bytes: 1234 }]);
+        const analysis = await analysisOf();
+        assert.equal(analysis.status, 'done');
+        assert.equal(analysis.upload.uploadId, 'up123456');
+        assert.equal(analysis.documents.files[0].url, null);
+        assert.equal(deps.state.scheduled.length, 0); // bez kontroli po analizie
+    });
+
     it('wyłączona analiza i nieistniejący przetarg to błędy HttpsError', async () => {
         await assert.rejects(requestAnalysis(input(), makeDeps({ enabled: false })), { code: 'failed-precondition' });
         await assert.rejects(requestAnalysis(input({ docId: 'brak' }), makeDeps()), { code: 'not-found' });

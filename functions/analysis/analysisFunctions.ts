@@ -1,8 +1,10 @@
 import { getFunctions } from 'firebase-admin/functions';
+import { getStorage } from 'firebase-admin/storage';
 import { HttpsError, onCall } from 'firebase-functions/v2/https';
 import { onTaskDispatched } from 'firebase-functions/v2/tasks';
 import { REGION, requireRole } from '../access';
-import { AnalysisPayload, FlowDeps, MAX_ATTEMPTS, cancelWaiting, processAnalysis, requestAnalysis, taskIdFor } from './analysisFlow';
+import { AnalysisPayload, FlowDeps, MAX_ATTEMPTS, UploadedFiles, cancelWaiting, processAnalysis, requestAnalysis, taskIdFor } from './analysisFlow';
+import { UPLOAD_PREFIX, toUploadedFiles } from './uploads';
 import { createAnalyzer } from './analyzerClient';
 import { ANALYSIS_DAILY_LIMIT, ANALYSIS_ENABLED, ANALYZER_URL, QUIET_MINUTES } from './config';
 import { resolveDocuments } from './resolver';
@@ -35,6 +37,27 @@ export const analyzeTender = onCall<{ docId?: string; force?: boolean; skipQuiet
   if (typeof docId !== 'string' || !docId || docId.includes('/')) throw new HttpsError('invalid-argument', 'Brak identyfikatora przetargu.');
   return requestAnalysis(
     { docId, force: request.data?.force === true, skipQuiet: request.data?.skipQuiet === true, uid, email: typeof request.auth?.token.email === 'string' ? request.auth.token.email : 'Gość' },
+    productionDeps(),
+  );
+});
+
+/**
+ * Analiza z ręcznie wgranych plików (TT-12). Klient wgrywa pliki do `analysis-uploads/{docId}/{uploadId}/...` (reguły
+ * Storage), po czym wywołuje tę funkcję. Lista plików pochodzi ze Storage, nie od klienta.
+ */
+export const analyzeUploadedFiles = onCall<{ docId?: string; uploadId?: string }>({ region: REGION, timeoutSeconds: 60 }, async (request) => {
+  const uid = requireRole(request);
+  const { docId, uploadId } = request.data ?? {};
+  if (typeof docId !== 'string' || !docId || docId.includes('/')) throw new HttpsError('invalid-argument', 'Brak identyfikatora przetargu.');
+  if (typeof uploadId !== 'string' || !/^[A-Za-z0-9_-]{6,64}$/.test(uploadId)) throw new HttpsError('invalid-argument', 'Niepoprawny identyfikator wgrania.');
+  const bucket = getStorage().bucket();
+  const [objects] = await bucket.getFiles({ prefix: `${UPLOAD_PREFIX}/${docId}/${uploadId}/` });
+  const upload: UploadedFiles = toUploadedFiles(
+    uploadId, bucket.name, docId,
+    objects.map((object) => ({ name: object.name, size: Number(object.metadata.size ?? 0) })),
+  );
+  return requestAnalysis(
+    { docId, upload, uid, email: typeof request.auth?.token.email === 'string' ? request.auth.token.email : 'Gość' },
     productionDeps(),
   );
 });
