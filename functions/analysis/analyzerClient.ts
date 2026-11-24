@@ -19,8 +19,26 @@ export type Analyze = (request: AnalyzeRequest) => Promise<AnalyzeResponse>;
 
 const auth = new GoogleAuth();
 
+const isLocal = (baseUrl: string): boolean => /^http:\/\/(127\.0\.0\.1|localhost)(:|\/|$)/.test(baseUrl);
+
+/** Lokalna usługa (emulatory, `scripts/dev_service.py`): zwykłe żądanie bez ID tokenu, tylko dla adresów loopback. */
+const localAnalyzer = (baseUrl: string): Analyze => async (request) => {
+  let response: Response;
+  try {
+    response = await fetch(`${baseUrl.replace(/\/+$/, '')}/v1/analyze`, {
+      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(request), signal: AbortSignal.timeout(ANALYZER_TIMEOUT_MS),
+    });
+  } catch {
+    throw new AnalyzerHttpError(0);
+  }
+  const body = await response.json().catch(() => undefined);
+  if (!response.ok) throw new AnalyzerHttpError(response.status, body);
+  return body as AnalyzeResponse;
+};
+
 /** Klient prywatnej usługi Cloud Run: ID token z audience równym adresowi usługi. */
 export const createAnalyzer = (baseUrl: string): Analyze => async (request) => {
+  if (isLocal(baseUrl)) return localAnalyzer(baseUrl)(request);
   const client = await auth.getIdTokenClient(baseUrl);
   try {
     const response = await client.request<AnalyzeResponse>({

@@ -75,6 +75,9 @@ def create_app(provider_factory: Callable[[], LLMProvider] = default_provider, f
             trace, request_id, response["status"], status, (response.get("error") or {}).get("code"),
             time.time() - started, usage.get("input_tokens"), usage.get("output_tokens"),
         )
+        for download in response.get("downloads") or []:
+            if download.get("status") != "ok":
+                log.warning("trace=%s pobranie nieudane: %s (%s)", trace, download.get("path"), download.get("note"))
         if status != 200:
             err = response["error"]
             return JSONResponse(error_body(err["code"], err["message"], err["retryable"]), status)
