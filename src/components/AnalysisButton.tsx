@@ -3,6 +3,7 @@ import { Tender } from '../types/Tender';
 import { useAuth } from '../context/AuthContext';
 import { analysisAction, ANALYSIS_UI_ENABLED, ANONYMOUS_ANALYSIS_HINT } from '../utils/analysis';
 import { analyzeTender, cancelAnalysisWait } from '../utils/tendersApi';
+import UploadAnalysisButton from './UploadAnalysisButton';
 import styles from './Tenders.module.css';
 
 type Props = {
@@ -89,6 +90,9 @@ const AnalysisButton: React.FC<Props> = ({ tender, canAnalyze, onOpenAssessment 
                 >
                     Analizuj teraz
                 </button>
+            )}
+            {(action.kind === 'analyze' || action.kind === 'reanalyze') && (
+                <UploadAnalysisButton docId={tender.id} disabled={action.disabled} disabledTitle={ANONYMOUS_ANALYSIS_HINT} />
             )}
             {message && <span className={styles.systemBadge} role="status">{message}</span>}
         </>

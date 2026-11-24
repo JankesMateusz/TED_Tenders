@@ -17,7 +17,9 @@ import {
     where
 } from 'firebase/firestore';
 import { httpsCallable } from 'firebase/functions';
-import { db, functions } from '../firebase';
+import { ref as storageRef, uploadBytes } from 'firebase/storage';
+import { db, functions, storage } from '../firebase';
+import { newUploadId, uploadPath } from './analysisUpload';
 import { Tender } from '../types/Tender';
 import { TenderStatus } from '../types/TenderStatus';
 import { TenderLabel } from '../types/TenderLabel';
@@ -277,3 +279,24 @@ export const analyzeTender = async (docId: string, options: AnalyzeOptions = {})
 
 /** „Przestań czekać" na dokumenty. */
 export const cancelAnalysisWait = async (docId: string): Promise<boolean> => (await cancelAnalysisWaitCallable({ docId })).data.cancelled;
+
+const analyzeUploadedFilesCallable = httpsCallable<{ docId: string; uploadId: string }, AnalyzeResult>(functions, 'analyzeUploadedFiles');
+
+/**
+ * Ręczne wgranie dokumentacji: pliki idą do Storage (`analysis-uploads/{docId}/{uploadId}/...`), potem serwer
+ * zleca analizę z tych plików. Pliki wgrywamy po kolei (prosty postęp, mały szczyt pamięci).
+ */
+export const uploadAndAnalyze = async (
+    docId: string,
+    files: File[],
+    onProgress: (done: number, total: number) => void = () => undefined
+): Promise<AnalyzeResult> => {
+    const uploadId = newUploadId();
+    onProgress(0, files.length);
+    for (let index = 0; index < files.length; index++) {
+        const file = files[index];
+        await uploadBytes(storageRef(storage, `analysis-uploads/${docId}/${uploadId}/${uploadPath(file)}`), file);
+        onProgress(index + 1, files.length);
+    }
+    return (await analyzeUploadedFilesCallable({ docId, uploadId })).data;
+};
