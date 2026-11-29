@@ -159,6 +159,11 @@ service cloud.firestore {
       }
     }
 
+    // Oceny wyników analizy wystawiane przez ludzi (bez TTL, materiał do poprawiania silnika): zapis i odczyt tylko z funkcji.
+    match /analysisFeedback/{id} {
+      allow read, write: if false;
+    }
+
     // Dzienny licznik budżetu analiz (`analysisBudget_RRRR-MM-DD`): odczyt dla członków (UI pokazuje wykorzystanie limitu).
     // Pozostałe dokumenty `meta` (np. blokada odświeżania) zostają zamknięte.
     match /meta/{metaId} {

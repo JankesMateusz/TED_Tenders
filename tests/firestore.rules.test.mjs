@@ -498,6 +498,17 @@ describe('labelSnapshots', () => {
     });
 });
 
+describe('analysisFeedback', () => {
+    it('ani członek, ani admin nie czyta ani nie zapisuje ocen wyników', async () => {
+        for (const claims of [{ role: 'member' }, { role: 'admin' }, {}]) {
+            const db = dbFor('member1', claims);
+            await assertFails(getDoc(doc(db, 'analysisFeedback/x__member1')));
+            await assertFails(setDoc(doc(db, 'analysisFeedback/x__member1'), { note: 'a' }));
+        }
+        await assertFails(getDoc(doc(env.unauthenticatedContext().firestore(), 'analysisFeedback/x__member1')));
+    });
+});
+
 describe('analyses (TT-7)', () => {
     const seed = async () => env.withSecurityRulesDisabled(async (context) => {
         const db = context.firestore();
