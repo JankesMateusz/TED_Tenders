@@ -64,6 +64,8 @@ export interface AnalysisDocuments {
 /** Pełny wynik analizy (`analyses/{docId}`, bez surowego `extraction`). */
 export interface Analysis {
     status: AnalysisStatus;
+    /** Identyfikator przebiegu; ocena człowieka wskazuje przebieg, którego dotyczy. */
+    runId?: string;
     requestedByEmail?: string;
     requestedAt?: Date;
     finishedAt?: Date;

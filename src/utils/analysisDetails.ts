@@ -62,6 +62,7 @@ export const analysisFromDoc = (data: Record<string, any> | undefined): Analysis
     const documents = data.documents;
     return {
         status: data.status,
+        runId: textOrNull(data.runId) ?? undefined,
         requestedByEmail: textOrNull(data.requestedByEmail) ?? undefined,
         requestedAt: date(data.requestedAt),
         finishedAt: date(data.finishedAt),

@@ -4,6 +4,7 @@ import { createRoot, Root } from 'react-dom/client';
 import AssessmentDialog from './AssessmentDialog';
 import { Analysis } from '../types/Analysis';
 import { Tender } from '../types/Tender';
+import { getAnalysisFeedback } from '../utils/tendersApi';
 
 (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -13,7 +14,7 @@ let mockState: { loading: boolean; analysis: Analysis | undefined; error: boolea
 jest.mock('../hooks/useAnalysis', () => ({ useAnalysis: () => mockState }));
 jest.mock('../context/AuthContext', () => ({ useAuth: () => ({ user: { uid: 'u', isAnonymous: false }, role: 'admin' }) }));
 jest.mock('../context/UserPreferencesContext', () => ({ useUserPreferences: () => ({ toggleStatus: mockToggleStatus }) }));
-jest.mock('../utils/tendersApi', () => ({ analyzeTender: jest.fn() }));
+jest.mock('../utils/tendersApi', () => ({ analyzeTender: jest.fn(), getAnalysisFeedback: jest.fn(), saveAnalysisFeedback: jest.fn() }));
 
 const tender = { id: 'T1', title: 'Dostawa laptopów', buyerName: 'Urząd', buyerCity: 'Kraków', publicationNumber: '2026/BZP 1' } as Tender;
 
@@ -45,6 +46,7 @@ beforeAll(() => {
 
 beforeEach(() => {
     mockToggleStatus.mockClear();
+    (getAnalysisFeedback as jest.Mock).mockReturnValue(new Promise(() => undefined)); // CRA resetuje mocki przed każdym testem; ocena nie jest tu przedmiotem testu
     container = document.createElement('div');
     document.body.appendChild(container);
     root = createRoot(container);

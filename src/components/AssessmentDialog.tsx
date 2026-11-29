@@ -13,6 +13,7 @@ import { STATUS_CONFIG, TENDER_STATUSES } from '../utils/tenderStatus';
 import { analyzeTender } from '../utils/tendersApi';
 import { copyToClipboard } from './CopyMenu';
 import ExternalIcon from './ExternalIcon';
+import AnalysisFeedback from './AnalysisFeedback';
 import styles from './AssessmentDialog.module.css';
 
 type Props = {
@@ -184,7 +185,7 @@ const AssessmentDialog: React.FC<Props> = ({ tender, canAct, onClose }) => {
         if (event.key === 'Escape' || event.ctrlKey || event.metaKey || event.altKey) return;
         event.stopPropagation();
         const index = statusIndexFromKey(event.key);
-        if (index !== null && canAct && !(event.target instanceof HTMLInputElement)) {
+        if (index !== null && canAct && !(event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement)) {
             event.preventDefault();
             toggleStatus(tender, TENDER_STATUSES[index]);
         }
@@ -256,6 +257,9 @@ const AssessmentDialog: React.FC<Props> = ({ tender, canAct, onClose }) => {
                     <div className={styles.banner}>⚠ Analizę uruchomiono, zanim zamawiający mógł dodać wszystkie pliki. Dokumentacja mogła być niepełna.</div>
                 )}
                 {analysis?.result ? <Result analysis={analysis} /> : <Pending tender={tender} analysis={analysis} loading={loading} error={error} />}
+                {analysis?.result && analysis.status === 'done' && (
+                    <AnalysisFeedback docId={tender.id} analysis={analysis} enabled={isRealAccount && Boolean(role)} />
+                )}
             </div>
 
             <footer className={styles.footer}>

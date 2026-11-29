@@ -25,6 +25,7 @@ import { TenderStatus } from '../types/TenderStatus';
 import { TenderLabel } from '../types/TenderLabel';
 import { RefreshLogEntry } from './refreshPlan';
 import { TenderComment } from '../types/TenderComment';
+import { FeedbackInput, StoredFeedback } from '../types/AnalysisFeedback';
 import { parseDate, toDayString } from './dateUtils';
 import { AdvertiserDecisions, isAdvertiserDecision } from './advertisers';
 import { commentFromDoc, favoriteFromDoc, favoriteToDoc, tenderFromDoc } from './tenderMapping';
@@ -279,6 +280,17 @@ export const analyzeTender = async (docId: string, options: AnalyzeOptions = {})
 
 /** „Przestań czekać" na dokumenty. */
 export const cancelAnalysisWait = async (docId: string): Promise<boolean> => (await cancelAnalysisWaitCallable({ docId })).data.cancelled;
+
+const saveAnalysisFeedbackCallable = httpsCallable<{ docId: string } & FeedbackInput, { revision: number }>(functions, 'saveAnalysisFeedback');
+const getAnalysisFeedbackCallable = httpsCallable<{ docId: string }, { feedback: StoredFeedback | null }>(functions, 'getAnalysisFeedback');
+
+/** Zapisuje (nadpisuje własną) ocenę wyniku analizy; materiał do poprawiania silnika i promptu. */
+export const saveAnalysisFeedback = async (docId: string, input: FeedbackInput): Promise<number> =>
+    (await saveAnalysisFeedbackCallable({ docId, ...input })).data.revision;
+
+/** Własna zapisana ocena wyniku analizy albo null. */
+export const getAnalysisFeedback = async (docId: string): Promise<StoredFeedback | null> =>
+    (await getAnalysisFeedbackCallable({ docId })).data.feedback;
 
 const analyzeUploadedFilesCallable = httpsCallable<{ docId: string; uploadId: string }, AnalyzeResult>(functions, 'analyzeUploadedFiles');
 
