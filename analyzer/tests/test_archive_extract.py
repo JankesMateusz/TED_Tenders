@@ -130,6 +130,41 @@ def test_odt_text_and_table_are_extracted(tmp_path: Path):
     assert "Wycena" in ex.text and "Zestaw  komputerowy" in ex.text and "Laptop | 25" in ex.text
 
 
+def test_ods_sheets_repeats_and_empty_tail(tmp_path: Path):
+    ns = ('xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" '
+          'xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" '
+          'xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0"')
+    content = (
+        f'<office:document-content {ns}><office:body><office:spreadsheet>'
+        '<table:table table:name="Kalkulacja">'
+        '<table:table-row>'
+        '<table:table-cell><text:p>Laptop</text:p></table:table-cell>'
+        '<table:table-cell office:value-type="float" office:value="25"/>'  # liczba bez tekstu: bierzemy office:value
+        '<table:table-cell table:number-columns-repeated="1000"/>'  # pusty ogon wiersza
+        '</table:table-row>'
+        '<table:table-row table:number-rows-repeated="1048570"><table:table-cell table:number-columns-repeated="1024"/></table:table-row>'
+        '</table:table>'
+        '<table:table table:name="Pusty"><table:table-row><table:table-cell/></table:table-row></table:table>'
+        '<table:table table:name="Druga"><table:table-row><table:table-cell><text:p>Monitor</text:p></table:table-cell>'
+        '<table:table-cell><text:p>3</text:p></table:table-cell></table:table-row></table:table>'
+        '</office:spreadsheet></office:body></office:document-content>'
+    )
+    p = tmp_path / "kalkulacja.ods"
+    p.write_bytes(_zip_bytes({"content.xml": content.encode("utf-8")}))
+    ex = extract(p)
+    assert ex.skipped is None and not ex.warnings
+    assert [s.location for s in ex.segments] == ["arkusz: Kalkulacja", "arkusz: Druga"]  # pusty arkusz pomijamy
+    assert ex.segments[0].text == "Laptop | 25"
+    assert ex.segments[1].text == "Monitor | 3"
+
+
+def test_corrupt_ods_does_not_raise(tmp_path: Path):
+    p = tmp_path / "zepsuty.ods"
+    p.write_bytes(b"to nie jest arkusz")
+    ex = extract(p)
+    assert ex.chars == 0 and ex.warnings
+
+
 def test_corrupt_xls_does_not_raise(tmp_path: Path):
     p = tmp_path / "zepsuty.xls"
     p.write_bytes(b"to nie jest arkusz")

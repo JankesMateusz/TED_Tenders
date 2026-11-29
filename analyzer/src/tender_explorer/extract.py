@@ -71,6 +71,8 @@ def extract(path: Path, use_ocr: bool = True) -> Extraction:
             return _xls(path)
         if ext == ".odt":
             return _odt(path)
+        if ext == ".ods":
+            return _ods(path)
         if ext == ".doc":
             return _doc(path)
         if ext == ".txt":
@@ -242,6 +244,37 @@ def _odt(path: Path) -> Extraction:
     out = Extraction()
     if lines:
         out.segments.append(Segment("dokument", "\n".join(lines)))
+    return out
+
+
+_ODF_MAX_REPEAT = 50  # ile razy rozwijamy powtórzone niepuste wiersze/komórki (puste ogony ODS mają do miliona powtórzeń)
+
+
+def _ods(path: Path) -> Extraction:
+    """Arkusze z ODS (ZIP z content.xml) bez zewnętrznych bibliotek; segment na arkusz, wiersze 'a | b' jak w XLSX."""
+    import zipfile
+    from xml.etree import ElementTree
+
+    with zipfile.ZipFile(path) as z:
+        root = ElementTree.fromstring(z.read("content.xml"))
+    out = Extraction()
+    for sheet in root.iter(_ODF_TABLE + "table"):
+        lines: list[str] = []
+        for row in sheet.iter(_ODF_TABLE + "table-row"):
+            cells: list[str] = []
+            for cell in row:
+                if cell.tag not in (_ODF_TABLE + "table-cell", _ODF_TABLE + "covered-table-cell"):
+                    continue
+                # Tekst z text:p to wartość tak, jak ją widać w arkuszu; office:value tylko, gdy komórka nie ma tekstu
+                text = " ".join(_odf_text(p).strip() for p in cell.iter(_ODF_TEXT + "p")).strip()
+                value = text or cell.get(_ODF_NS + "office:1.0}value", "")
+                repeat = min(int(cell.get(_ODF_TABLE + "number-columns-repeated", "1")), _ODF_MAX_REPEAT if value else 1)
+                cells.extend([value] * repeat)
+            if any(cells):
+                line = " | ".join(cells).rstrip(" |")
+                lines.extend([line] * min(int(row.get(_ODF_TABLE + "number-rows-repeated", "1")), _ODF_MAX_REPEAT))
+        if lines:
+            out.segments.append(Segment(f"arkusz: {sheet.get(_ODF_TABLE + 'name', '')}", "\n".join(lines)))
     return out
 
 
