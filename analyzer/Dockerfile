@@ -13,6 +13,8 @@ RUN apt-get update \
     && ln -s "$(dirname "$(find /usr/share -name pol.traineddata | head -1)")" /opt/tessdata \
     && rm -rf /var/lib/apt/lists/*
 ENV TESSDATA_PREFIX=/opt/tessdata
+# Build ma się wywrócić, gdy OCR nie widzi języka polskiego (inaczej skany są po cichu nieczytane dopiero w działaniu)
+RUN tesseract --list-langs | grep -qx pol
 
 WORKDIR /app
 COPY requirements-service.txt .
