@@ -14,7 +14,8 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/*
 ENV TESSDATA_PREFIX=/opt/tessdata
 # Build ma się wywrócić, gdy OCR nie widzi języka polskiego (inaczej skany są po cichu nieczytane dopiero w działaniu)
-RUN tesseract --list-langs | grep -qx pol
+# (te same flagi co w ocr.py; bez --tessdata-dir Tesseract wraca do katalogu domyślnego i błędna ścieżka by nie wyszła)
+RUN tesseract --list-langs --tessdata-dir "$TESSDATA_PREFIX" 2>&1 | grep -qx pol
 
 WORKDIR /app
 COPY requirements-service.txt .
