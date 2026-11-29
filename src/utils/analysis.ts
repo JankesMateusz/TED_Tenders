@@ -37,7 +37,7 @@ const VERDICT_TITLE: Record<Verdict, string> = {
 const ERROR_TITLES: Record<string, string> = {
     NO_SOURCE_URL: 'Brak adresu dokumentacji.',
     NO_DOCUMENTS_YET: 'Zamawiający nie opublikował dokumentacji w oczekiwanym czasie.',
-    UNSUPPORTED_PLATFORM: 'Dokumentacja leży na platformie, której system jeszcze nie obsługuje.',
+    UNSUPPORTED_PLATFORM: 'Dokumentacja leży na platformie, z której nie pobieramy plików automatycznie. Wgraj je ręcznie.',
     PROFILE_NOT_MATCHED: 'Adres prowadzi do profilu zamawiającego, a nie do konkretnego postępowania.',
     RESOLVER_ERROR: 'Nie udało się pobrać listy plików z platformy.',
     DOWNLOAD_FAILED: 'Nie udało się pobrać plików z platformy.',

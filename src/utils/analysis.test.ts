@@ -53,7 +53,7 @@ describe('analysisBadge', () => {
         expect(analysisBadge(tenderWith({ status: 'failed', errorCode: 'MODEL_UNAVAILABLE' }), NOW)).toMatchObject({ text: '⚠ analiza nieudana', tone: 'warn' });
         const manual = analysisBadge(tenderWith({ status: 'needs_manual', errorCode: 'UNSUPPORTED_PLATFORM' }), NOW);
         expect(manual?.text).toBe('📄 wymaga ręcznego sprawdzenia');
-        expect(manual?.title).toContain('nie obsługuje');
+        expect(manual?.title).toContain('nie pobieramy');
         expect(analysisBadge(tenderWith({ status: 'failed', errorCode: 'COS_NOWEGO' }), NOW)?.title).toBe('Wystąpił błąd analizy.');
     });
 });

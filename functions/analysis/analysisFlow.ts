@@ -5,6 +5,7 @@ import { AnalyzerHttpError, Analyze } from './analyzerClient';
 import { mapResponse } from './analysisMapper';
 import { AnalyzeRequest, CONTRACT_VERSION, ErrorCode } from './contract';
 import { ResolverError, ResolverResult } from './resolver';
+import { downloadPolicyOf } from './resolver/downloadPolicy';
 import { TenderRecord } from '../tenders/model';
 import { nextCheckTime, MAX_CHECKS } from './docsCheck/schedule';
 import { changedPaths, evaluateQuiet, shouldScheduleStaleCheck, staleCheckTime } from './waiting';
@@ -161,7 +162,7 @@ const uploadedAsResolved = (upload: UploadedFiles): Extract<ResolverResult, { st
 const RESOLVER_MESSAGES: Record<string, string> = {
   NO_SOURCE_URL: 'Brak adresu dokumentacji. Otwórz ogłoszenie i sprawdź dokumentację ręcznie.',
   NO_DOCUMENTS_YET: 'Zamawiający nie opublikował jeszcze dokumentacji.',
-  UNSUPPORTED_PLATFORM: 'Dokumentacja leży na platformie, której system jeszcze nie obsługuje.',
+  UNSUPPORTED_PLATFORM: 'Dokumentacja leży na platformie, z której nie pobieramy plików automatycznie. Pobierz je ze strony postępowania i wgraj ręcznie.',
   PROFILE_NOT_MATCHED: 'Adres prowadzi do profilu zamawiającego, a nie do konkretnego postępowania.',
 };
 
@@ -230,6 +231,12 @@ export const processAnalysis = async (payload: AnalysisPayload, attempt: number,
   if (resolved.status !== 'RESOLVED') {
     return fail(resolved.status, RESOLVER_MESSAGES[resolved.status], 'needs_manual',
       { documents: { platform: resolved.platform ?? null, sourceUrl: resolved.sourceUrl ?? null, fingerprint: null, inputHash: null, files: [], excluded: [] } });
+  }
+
+  // Polityka pobierania: z platform, które nie są na liście `auto`, niczego nie pobieramy (ręczne wgranie nie przechodzi tędy)
+  if (!upload && downloadPolicyOf(resolved.platform) !== 'auto') {
+    return fail('UNSUPPORTED_PLATFORM', RESOLVER_MESSAGES.UNSUPPORTED_PLATFORM, 'needs_manual',
+      { documents: { platform: resolved.platform, sourceUrl: resolved.sourceUrl, fingerprint: null, inputHash: null, files: [], excluded: [] } });
   }
 
   // Warunek spokoju (plan 3.6 B): analiza rusza dopiero, gdy zestaw plików przestał się zmieniać

@@ -162,6 +162,38 @@ describe('analiza przetargu', () => {
         }
     });
 
+    it('platforma spoza listy auto (polityka pobierania): needs_manual, bez usługi, bez budżetu i bez czekania', async () => {
+        for (const platform of ['platformazakupowa', 'logintrade', 'ezamawiajacy', 'epropublico', 'bazakonkurencyjnosci', 'sidaspzp', 'nieznana']) {
+            await db.doc(`analyses/${DOC_ID}`).delete();
+            // Świeże ogłoszenie i zmieniony zestaw plików: gdyby bramka nie zadziałała, analiza czekałaby na spokój
+            const deps = makeDeps({ resolve: async () => ({ ...resolved, platform, sourceUrl: 'https://platforma.example/x', noticePublishedAt: NOW.toISOString() }) });
+            await queueAndRun(deps);
+            const analysis = await analysisOf();
+            assert.equal(analysis.status, 'needs_manual', platform);
+            assert.equal(analysis.error.code, 'UNSUPPORTED_PLATFORM');
+            assert.match(analysis.error.message, /wgraj ręcznie/);
+            assert.equal(analysis.documents.platform, platform);
+            assert.equal(analysis.documents.sourceUrl, 'https://platforma.example/x');
+            assert.equal(deps.state.requests.length, 0, platform);
+            assert.equal(deps.state.scheduled.length, 0, platform);
+            assert.equal(await budgetOf(), undefined, platform);
+        }
+    });
+
+    it('platforma z listy auto (eZamówienia) jest pobierana, a ręczne wgranie nie podlega polityce', async () => {
+        const auto = makeDeps();
+        await queueAndRun(auto);
+        assert.equal((await analysisOf()).status, 'done');
+        assert.equal(auto.state.requests.length, 1);
+
+        const deps = makeDeps();
+        const upload = { uploadId: 'up123456', files: [{ path: 'OPZ.pdf', gcsUri: 'gs://bucket/analysis-uploads/x/up123456/OPZ.pdf', bytes: 10 }] };
+        await requestAnalysis(input({ upload }), deps);
+        await processAnalysis(deps.state.queued.at(-1), 1, deps);
+        assert.equal((await analysisOf()).status, 'done');
+        assert.equal(deps.state.requests.length, 1);
+    });
+
     it('błąd resolvera: wyjątek do ponowienia, a po ostatniej próbie failed RESOLVER_ERROR', async () => {
         const deps = makeDeps({ resolve: async () => { throw new ResolverError('sieć'); } });
         const outcome = await requestAnalysis(input(), deps);
