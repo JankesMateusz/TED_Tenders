@@ -67,7 +67,7 @@ describe('AssessmentDialog', () => {
     it('wynik: werdykt, pozycje z cytatem i linkiem do oryginału, pliki, ostrzeżenia, paski i stopka admina', () => {
         render({ loading: false, analysis: done, error: false });
         const text = container.textContent ?? '';
-        expect(text).toContain('◆ WPISAĆ');
+        expect(text).toContain('WPISAĆ');
         expect(text).toContain('LAPTOP: 40 szt. (próg 10)');
         expect(text).toContain('dostawa 40 szt.');
         expect(text).toContain('opcja');

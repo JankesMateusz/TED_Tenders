@@ -1,9 +1,12 @@
+/* Okno oceny przetargu: dwie kolumny. Lewa (rail) to werdykt systemu, decyzja człowieka i ocena modelu, prawa (evidence)
+   to materiał dowodowy. Kolory wyłącznie z tokenów theme.css; ciągła linia = decyzja człowieka, przerywana = informacja systemu. */
+
 .dialog {
-    width: min(960px, calc(100vw - 32px));
+    width: min(1040px, calc(100vw - 32px));
     max-height: calc(100vh - 48px);
     padding: 0;
     border: 1px solid var(--border-color);
-    border-radius: 12px;
+    border-radius: var(--radius-card);
     background: var(--bg-primary);
     color: var(--text-primary);
     box-shadow: var(--pop-shadow);
@@ -18,137 +21,310 @@
     background: rgba(10, 14, 24, 0.55);
 }
 
-.header {
-    display: flex;
-    justify-content: space-between;
-    gap: 16px;
-    padding: 16px 20px 12px;
-    border-bottom: 1px solid var(--border-color);
-}
-
-.heading {
-    margin: 0 0 4px;
-    font-size: 0.8em;
-    font-weight: 600;
-    letter-spacing: 0.04em;
-    text-transform: uppercase;
-    color: var(--text-secondary);
-}
-
-.tenderTitle {
-    margin: 0 0 4px;
-    font-size: 1.1em;
-    font-weight: 600;
+.sr {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
 }
 
 .muted {
-    margin: 2px 0;
+    margin: 4px 0;
     color: var(--text-secondary);
-    font-size: 0.9em;
+    font-size: 13px;
+}
+
+/* --- Nagłówek --- */
+
+.header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 16px 20px 14px;
+    border-bottom: 1px solid var(--border-color);
+}
+
+.headerMain {
+    min-width: 0;
+}
+
+.sourceBadge {
+    display: inline-block;
+    padding: 4px 10px;
+    border-radius: 12px;
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0.5px;
+    text-transform: uppercase;
+    white-space: nowrap;
+}
+
+.tenderTitle {
+    margin: 8px 0 4px;
+    font-size: 18px;
+    font-weight: 600;
+    line-height: 1.4;
+    text-wrap: balance;
+}
+
+.meta {
+    margin: 0;
+    color: var(--text-secondary);
+    font-size: 13px;
+    line-height: 1.4;
+}
+
+.meta b {
+    color: var(--text-primary);
+    font-weight: 500;
 }
 
 .close {
-    align-self: flex-start;
-    padding: 4px 10px;
-    border: none;
-    border-radius: 6px;
+    flex: none;
+    display: inline-grid;
+    place-items: center;
+    width: 40px;
+    height: 40px;
+    border: 1px solid transparent;
+    border-radius: var(--radius-control);
     background: transparent;
     color: var(--text-secondary);
     cursor: pointer;
-    font-size: 1.1em;
+    transition: background-color 0.15s;
 }
 
 .close:hover {
     background: var(--bg-secondary);
-}
-
-.body {
-    flex: 1;
-    overflow-y: auto;
-    padding: 12px 20px 16px;
-}
-
-.body h3 {
-    margin: 18px 0 6px;
-    font-size: 0.85em;
-    letter-spacing: 0.03em;
-    text-transform: uppercase;
-    color: var(--text-secondary);
-}
-
-.banner {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-    margin-bottom: 10px;
-    padding: 8px 12px;
-    border: 1px solid var(--warning-border);
-    border-radius: 8px;
-    background: var(--warning-bg);
-    font-size: 0.92em;
-}
-
-.banner button,
-.actions button,
-.statusButton {
-    padding: 6px 12px;
-    border: 1px solid var(--border-color);
-    border-radius: 6px;
-    background: var(--bg-secondary);
     color: var(--text-primary);
-    cursor: pointer;
-    font: inherit;
-    font-size: 0.9em;
 }
 
-.banner button:hover:not(:disabled),
-.actions button:hover:not(:disabled),
-.statusButton:hover:not(:disabled) {
-    border-color: var(--accent);
+/* --- Układ: lewa kolumna i materiał dowodowy przewijają się osobno --- */
+
+.split {
+    flex: 1;
+    min-height: 0;
+    display: grid;
+    grid-template-columns: 360px minmax(0, 1fr);
+    overflow: hidden;
 }
 
-.banner button:disabled,
-.actions button:disabled,
-.statusButton:disabled {
-    cursor: not-allowed;
-    opacity: 0.55;
+.rail {
+    display: grid;
+    align-content: start;
+    gap: 20px;
+    padding: 20px;
+    overflow-y: auto;
+    border-right: 1px solid var(--border-color);
+    background: var(--bg-secondary);
 }
 
-.notice {
-    margin: 12px 0;
-    padding: 12px;
-    border: 1px dashed var(--border-color);
-    border-radius: 8px;
+.evidence {
+    display: grid;
+    align-content: start;
+    gap: 20px;
+    padding: 20px;
+    min-width: 0;
+    overflow-y: auto;
 }
 
-/* Werdykt: kolor w ramce i tekście, bez wypełnienia (to podpowiedź, nie status); ODPUŚCIĆ szare */
-.verdictBox {
-    margin: 4px 0 8px;
-}
+/* --- Lewa kolumna --- */
 
+/* Werdykt to informacja od systemu: linia przerywana; znaczenie niesie słowo, kolor tylko je wzmacnia */
 .verdict {
     display: inline-block;
-    padding: 4px 12px;
+    padding: 4px 14px;
     border: 2px dashed currentColor;
-    border-radius: 6px;
-    font-size: 1.15em;
+    border-radius: var(--radius-control);
+    font-size: 24px;
     font-weight: 700;
+    letter-spacing: -0.01em;
+    line-height: 1.3;
 }
 
 .verdictEnter { color: var(--verdict-enter); }
 .verdictCheck { color: var(--verdict-check); }
 .verdictSkip { color: var(--verdict-skip); }
 
-.reasons,
-.notes {
-    margin: 8px 0 4px;
-    padding-left: 20px;
+.reasons {
+    display: grid;
+    gap: 6px;
+    margin: 12px 0 0;
+    padding: 0;
+    list-style: none;
 }
 
-.notes {
-    list-style: none;
-    padding-left: 0;
+.reasons li {
+    display: flex;
+    gap: 8px;
+    align-items: baseline;
+}
+
+.reasons li::before {
+    content: '';
+    flex: none;
+    width: 5px;
+    height: 5px;
+    margin-top: 7px;
+    border-radius: 50%;
+    background: var(--text-secondary);
+}
+
+.railMeta {
+    margin: 12px 0 0;
+    color: var(--text-secondary);
+    font-size: 13px;
+    line-height: 1.5;
+}
+
+.railMeta a {
+    color: var(--accent);
+    font-weight: 600;
+    text-decoration: none;
+}
+
+.railMeta a:hover {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+}
+
+.block {
+    display: grid;
+    gap: 10px;
+}
+
+.blockTitle {
+    margin: 0;
+    font-size: 14px;
+    font-weight: 600;
+}
+
+.block .railMeta {
+    margin: 0;
+}
+
+.statusGrid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+}
+
+/* Przycisk statusu jak na karcie przetargu: ciągła ramka w kolorze statusu, kropka, kształt ikony i tekst */
+.statusButton {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 40px;
+    padding: 0 8px;
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-control);
+    background: var(--bg-primary);
+    color: var(--text-primary);
+    cursor: pointer;
+    font: inherit;
+    font-size: 13px;
+    text-align: left;
+    white-space: nowrap;
+    transition: background-color 0.15s;
+}
+
+.statusButton:hover:not(:disabled) {
+    background: var(--bg-secondary);
+}
+
+.statusButton[aria-pressed='true'] {
+    border-color: var(--status-color);
+    box-shadow: inset 0 0 0 1px var(--status-color);
+}
+
+.statusButton:disabled {
+    cursor: not-allowed;
+    opacity: 0.6;
+}
+
+.statusButton svg {
+    flex: none;
+    color: var(--status-color);
+}
+
+.dot {
+    flex: none;
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: var(--status-color);
+}
+
+/* --- Prawa kolumna --- */
+
+.sectionTitle {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0 0 8px;
+    font-size: 14px;
+    font-weight: 600;
+}
+
+.count {
+    min-width: 20px;
+    padding: 0 6px;
+    border-radius: 20px;
+    background: var(--accent-bg);
+    color: var(--accent);
+    font-size: 12px;
+    font-weight: 600;
+    text-align: center;
+}
+
+.banner {
+    padding: 8px 12px;
+    border: 1px solid var(--warning-border);
+    border-radius: var(--radius-control);
+    background: var(--warning-bg);
+    font-size: 14px;
+}
+
+.banner p {
+    margin: 0;
+}
+
+.banner:has(button) {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+}
+
+.banner button {
+    min-height: 36px;
+    padding: 0 10px;
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-control);
+    background: var(--bg-primary);
+    color: var(--text-primary);
+    cursor: pointer;
+    font: inherit;
+    font-size: 13px;
+    white-space: nowrap;
+}
+
+.banner button:hover:not(:disabled) {
+    background: var(--bg-secondary);
+}
+
+.banner button:disabled {
+    cursor: not-allowed;
+    opacity: 0.6;
+}
+
+.notice {
+    margin: 0;
+    padding: 12px;
+    border: 1px dashed var(--border-color);
+    border-radius: var(--radius-control);
 }
 
 .tableScroll {
@@ -158,48 +334,132 @@
 .table {
     width: 100%;
     border-collapse: collapse;
-    font-size: 0.9em;
+    font-size: 14px;
 }
 
-.table th,
+.table th {
+    padding: 0 10px 8px;
+    color: var(--text-secondary);
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0.5px;
+    text-align: left;
+    white-space: nowrap;
+}
+
 .table td {
-    padding: 6px 8px;
-    border-bottom: 1px solid var(--border-color);
+    padding: 10px;
+    border-top: 1px solid var(--border-color);
     text-align: left;
     vertical-align: top;
 }
 
-.table th {
-    color: var(--text-secondary);
+.table a {
+    color: var(--accent);
     font-weight: 600;
+    text-decoration: none;
+}
+
+.table a:hover {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+}
+
+.items td {
+    padding-top: 12px;
+}
+
+.category {
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.5px;
+    white-space: nowrap;
+}
+
+.numHead,
+.num {
+    text-align: right !important;
+    font-variant-numeric: tabular-nums;
     white-space: nowrap;
 }
 
 .flags {
     color: var(--text-secondary);
-    font-size: 0.85em;
+    font-size: 12px;
 }
 
 .quote {
-    min-width: 220px;
+    display: block;
+    margin-top: 4px;
+    color: var(--text-secondary);
+    font-size: 13px;
+    font-style: italic;
     overflow-wrap: anywhere;
 }
 
-.quote q {
-    font-style: italic;
+.source {
+    display: block;
+    margin-top: 2px;
+    font-size: 13px;
 }
 
-.source {
-    margin-top: 2px;
-    font-size: 0.85em;
+.dots {
+    display: inline-flex;
+    gap: 3px;
+    align-items: center;
+    padding-top: 6px;
 }
+
+.dots i {
+    width: 6px;
+    height: 6px;
+    border: 1px solid var(--text-secondary);
+    border-radius: 50%;
+}
+
+.dots i.dotOn {
+    background: var(--text-secondary);
+}
+
+.notes {
+    display: grid;
+    gap: 6px;
+    margin: 0;
+    padding: 10px 12px;
+    border: 1px solid var(--warning-border);
+    border-radius: var(--radius-control);
+    background: var(--warning-bg);
+    list-style: none;
+}
+
+.notes li {
+    display: flex;
+    gap: 8px;
+    align-items: flex-start;
+    font-size: 14px;
+}
+
+.notes svg {
+    flex: none;
+    margin-top: 2px;
+    color: var(--verdict-check);
+}
+
+/* --- Stopka --- */
 
 .footer {
-    padding: 12px 20px 14px;
+    padding: 12px 20px;
     border-top: 1px solid var(--border-color);
 }
 
-.statusRow,
+.footerRow {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+
 .actions {
     display: flex;
     flex-wrap: wrap;
@@ -207,23 +467,147 @@
     gap: 8px;
 }
 
-.actions {
-    justify-content: flex-end;
-    margin-top: 10px;
+.actions button,
+.linkButton {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    min-height: 40px;
+    padding: 0 12px;
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-control);
+    background: var(--bg-primary);
+    color: var(--text-primary);
+    cursor: pointer;
+    font: inherit;
+    font-size: 14px;
+    text-decoration: none;
+    white-space: nowrap;
+    transition: background-color 0.15s;
 }
 
-.statusActive {
-    border-color: var(--status-color);
-    box-shadow: inset 0 0 0 1px var(--status-color);
+.linkButton {
+    font-weight: 600;
+}
+
+.actions button:hover:not(:disabled),
+.linkButton:hover {
+    background: var(--bg-secondary);
+}
+
+.actions button:disabled {
+    cursor: not-allowed;
+    opacity: 0.6;
+}
+
+.message {
+    color: var(--text-secondary);
+    font-size: 13px;
 }
 
 .admin {
     margin: 8px 0 0;
     color: var(--text-secondary);
-    font-size: 0.8em;
+    font-size: 12px;
 }
 
-/* Wąski ekran: okno na cały ekran */
+@media (prefers-reduced-motion: reduce) {
+    .close,
+    .statusButton,
+    .actions button,
+    .linkButton {
+        transition: none;
+    }
+}
+
+/* Węższy ekran: jedna kolumna, najpierw werdykt i decyzja, potem dowody; przewija się całość */
+@media (max-width: 760px) {
+    .split {
+        display: block;
+        overflow-y: auto;
+    }
+
+    .rail {
+        overflow-y: visible;
+        padding: 12px;
+        border-right: 0;
+        border-bottom: 1px solid var(--border-color);
+    }
+
+    .evidence {
+        overflow-y: visible;
+        padding: 12px;
+    }
+
+    .header,
+    .footer {
+        padding-left: 12px;
+        padding-right: 12px;
+    }
+
+    .tenderTitle {
+        font-size: 16px;
+    }
+
+    /* Tabela pozycji zamienia się w listę */
+    .items,
+    .items tbody,
+    .items tr,
+    .items td {
+        display: block;
+    }
+
+    .items thead {
+        display: none;
+    }
+
+    .items tr {
+        padding: 10px 0;
+        border-top: 1px solid var(--border-color);
+    }
+
+    .items tr:first-child {
+        border-top: 0;
+    }
+
+    .items td {
+        padding: 2px 0;
+        border-top: 0;
+    }
+
+    .items .numHead,
+    .items .num {
+        text-align: left !important;
+    }
+
+    /* Po złożeniu tabeli w listę każda liczba dostaje swój podpis */
+    .items td[data-label]::before {
+        content: attr(data-label) ': ';
+        color: var(--text-secondary);
+        font-size: 12px;
+    }
+
+    .items td.num {
+        display: inline-block;
+        margin-right: 16px;
+    }
+
+    .items .dots {
+        padding-top: 0;
+    }
+
+    .footer .actions {
+        width: 100%;
+    }
+
+    .footer .actions button,
+    .footer .linkButton {
+        flex: 1;
+    }
+}
+
+/* Telefon: okno na cały ekran */
 @media (max-width: 640px) {
     .dialog {
         width: 100vw;
@@ -232,5 +616,11 @@
         max-height: 100vh;
         border: none;
         border-radius: 0;
+    }
+
+    .statusButton,
+    .actions button,
+    .linkButton {
+        min-height: 44px;
     }
 }

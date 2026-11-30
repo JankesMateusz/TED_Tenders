@@ -1,7 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Tender } from '../types/Tender';
-import { Analysis } from '../types/Analysis';
+import { Analysis, AnalysisItem } from '../types/Analysis';
 import { useAnalysis } from '../hooks/useAnalysis';
+import { FeedbackController, useAnalysisFeedback } from '../hooks/useAnalysisFeedback';
 import { useAuth } from '../context/AuthContext';
 import { useUserPreferences } from '../context/UserPreferencesContext';
 import { analysisBadge } from '../utils/analysis';
@@ -9,11 +10,14 @@ import {
     confidenceLabel, coverageNotes, EXCLUDED_REASONS, fileUrl, itemFlags, itemsForReport, statusIndexFromKey
 } from '../utils/analysisDetails';
 import { formatCheckTime, platformName } from '../utils/docsCheck';
-import { STATUS_CONFIG, TENDER_STATUSES } from '../utils/tenderStatus';
+import { getSourceConfig } from '../utils/tenderSources';
+import { statusAuthorCaption, STATUS_CONFIG, TENDER_STATUSES } from '../utils/tenderStatus';
 import { analyzeTender } from '../utils/tendersApi';
 import { copyToClipboard } from './CopyMenu';
+import AnalysisFeedback, { ItemRatingButtons } from './AnalysisFeedback';
 import ExternalIcon from './ExternalIcon';
-import AnalysisFeedback from './AnalysisFeedback';
+import Icon from './Icon';
+import StatusIcon from './StatusIcon';
 import styles from './AssessmentDialog.module.css';
 
 type Props = {
@@ -31,67 +35,117 @@ const when = (date: Date | undefined): string => (date ? formatCheckTime(date) :
 const SourceLink: React.FC<{ url: string | null; children: React.ReactNode }> = ({ url, children }) =>
     url ? <a href={url} target="_blank" rel="noopener noreferrer">{children} <ExternalIcon /></a> : <>{children}</>;
 
-const Result: React.FC<{ analysis: Analysis }> = ({ analysis }) => {
+const CONFIDENCE_LEVEL: Record<string, number> = { WYSOKA: 3, SREDNIA: 2, 'ŚREDNIA': 2, NISKA: 1 };
+
+/** Pewność jako trzy kropki; słowny odpowiednik zostaje w tekście dla czytników ekranu. Nieznana wartość idzie jako tekst. */
+const Confidence: React.FC<{ value: string | null }> = ({ value }) => {
+    const level = value ? CONFIDENCE_LEVEL[value.toUpperCase()] : undefined;
+    if (!level) return <>{confidenceLabel(value)}</>;
+    return (
+        <span className={styles.dots} title={confidenceLabel(value)}>
+            {[1, 2, 3].map((dot) => <i key={dot} className={dot <= level ? styles.dotOn : undefined} aria-hidden="true" />)}
+            <span className={styles.sr}>{confidenceLabel(value)}</span>
+        </span>
+    );
+};
+
+const itemLabel = (item: AnalysisItem): string => [item.category, item.name].filter(Boolean).join(' ');
+
+/** Lewa kolumna: werdykt systemu (informacja, linia przerywana) z powodami i danymi oceny. */
+const VerdictBlock: React.FC<{ analysis: Analysis }> = ({ analysis }) => {
+    const result = analysis.result;
+    if (!result) return null;
+    const documents = analysis.documents;
+    const fileCount = documents?.files.length ?? 0;
+    return (
+        <section aria-label="Werdykt">
+            <span className={`${styles.verdict} ${VERDICT_CLASS[result.verdict]}`}>{result.verdict}</span>
+            {result.reasons.length > 0 && (
+                <ul className={styles.reasons}>{result.reasons.map((reason) => <li key={reason}>{reason}</li>)}</ul>
+            )}
+            <p className={styles.railMeta}>
+                {result.procedureType && <>Rodzaj: {result.procedureType.toLowerCase()}<br /></>}
+                {result.acquisitionForm && <>Forma nabycia: {result.acquisitionForm.toLowerCase()}<br /></>}
+                {analysis.finishedAt && <>Ocena {when(analysis.finishedAt)}</>}
+                {analysis.requestedByEmail && <> · zlecił {analysis.requestedByEmail}</>}
+                {documents?.platform && (
+                    <>
+                        <br />Dokumenty: <SourceLink url={documents.sourceUrl}>{platformName({ platform: documents.platform, sourceUrl: documents.sourceUrl ?? undefined })}{fileCount > 0 && ` (${fileCount})`}</SourceLink>
+                    </>
+                )}
+            </p>
+        </section>
+    );
+};
+
+const ItemsTable: React.FC<{ analysis: Analysis; feedback: FeedbackController | null }> = ({ analysis, feedback }) => {
+    const result = analysis.result;
+    if (!result) return null;
+    return (
+        <section>
+            <h3 className={styles.sectionTitle}>Wykryty sprzęt <span className={styles.count}>{result.items.length}</span></h3>
+            {result.items.length === 0 ? (
+                <p className={styles.muted}>Nie wykryto pozycji z interesujących kategorii.</p>
+            ) : (
+                <div className={styles.tableScroll}>
+                    <table className={`${styles.table} ${styles.items}`}>
+                        <thead>
+                            <tr>
+                                <th>Kategoria</th><th>Pozycja</th><th className={styles.numHead}>Ilość</th><th className={styles.numHead}>Próg</th><th>Pewność</th>
+                                {feedback && <th>Ocena</th>}
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {result.items.map((item, index) => {
+                                const flags = [...(item.part ? [`część ${item.part}`] : []), ...itemFlags(item)];
+                                return (
+                                    <tr key={`${item.category}-${index}`}>
+                                        <td className={styles.category}>{item.category}</td>
+                                        <td>
+                                            {item.name ?? '—'}
+                                            {flags.length > 0 && <span className={styles.flags}> · {flags.join(' · ')}</span>}
+                                            {item.quote && <q className={styles.quote}>{item.quote}</q>}
+                                            {item.sourceFile && (
+                                                <span className={styles.source}>
+                                                    <SourceLink url={fileUrl(analysis, item.sourceFile)}>{item.sourceFile}</SourceLink>
+                                                    {item.location && ` · ${item.location}`}
+                                                </span>
+                                            )}
+                                        </td>
+                                        <td className={styles.num} data-label="Ilość"><b>{item.quantity ?? '—'}</b></td>
+                                        <td className={styles.num} data-label="Próg">{item.threshold ?? '—'}</td>
+                                        <td data-label="Pewność"><Confidence value={item.confidence} /></td>
+                                        {feedback && <td><ItemRatingButtons controller={feedback} index={index} itemLabel={itemLabel(item)} /></td>}
+                                    </tr>
+                                );
+                            })}
+                        </tbody>
+                    </table>
+                </div>
+            )}
+        </section>
+    );
+};
+
+const Evidence: React.FC<{ analysis: Analysis; feedback: FeedbackController | null }> = ({ analysis, feedback }) => {
     const result = analysis.result;
     if (!result) return null;
     const notes = coverageNotes(result);
     return (
         <>
-            <section className={styles.verdictBox}>
-                <div className={`${styles.verdict} ${VERDICT_CLASS[result.verdict]}`}>◆ {result.verdict}</div>
-                {result.reasons.length > 0 && (
-                    <ul className={styles.reasons}>{result.reasons.map((reason) => <li key={reason}>{reason}</li>)}</ul>
-                )}
-                {(result.procedureType || result.acquisitionForm) && (
-                    <p className={styles.muted}>
-                        {result.procedureType && <>Rodzaj: {result.procedureType.toLowerCase()}</>}
-                        {result.procedureType && result.acquisitionForm && ' · '}
-                        {result.acquisitionForm && <>Forma nabycia: {result.acquisitionForm.toLowerCase()}</>}
-                    </p>
-                )}
-            </section>
+            <ItemsTable analysis={analysis} feedback={feedback} />
+
+            {notes.length > 0 && (
+                <section>
+                    <h3 className={styles.sectionTitle}>Ostrzeżenia i pokrycie <span className={styles.count}>{notes.length}</span></h3>
+                    <ul className={styles.notes}>
+                        {notes.map((note) => <li key={note}><Icon name="alert" />{note}</li>)}
+                    </ul>
+                </section>
+            )}
 
             <section>
-                <h3>Wykryty sprzęt</h3>
-                {result.items.length === 0 ? (
-                    <p className={styles.muted}>Nie wykryto pozycji z interesujących kategorii.</p>
-                ) : (
-                    <div className={styles.tableScroll}>
-                        <table className={styles.table}>
-                            <thead>
-                                <tr><th>Kategoria</th><th>Pozycja</th><th>Ilość</th><th>Część</th><th>Próg</th><th>Pewność</th><th>Cytat / źródło</th></tr>
-                            </thead>
-                            <tbody>
-                                {result.items.map((item, index) => (
-                                    <tr key={`${item.category}-${index}`}>
-                                        <td>{item.category}</td>
-                                        <td>
-                                            {item.name ?? '—'}
-                                            {itemFlags(item).length > 0 && <div className={styles.flags}>{itemFlags(item).join(' · ')}</div>}
-                                        </td>
-                                        <td>{item.quantity ?? '—'}</td>
-                                        <td>{item.part ?? '—'}</td>
-                                        <td>{item.threshold ?? '—'}</td>
-                                        <td>{confidenceLabel(item.confidence)}</td>
-                                        <td className={styles.quote}>
-                                            {item.quote && <q>{item.quote}</q>}
-                                            {item.sourceFile && (
-                                                <div className={styles.source}>
-                                                    <SourceLink url={fileUrl(analysis, item.sourceFile)}>{item.sourceFile}</SourceLink>
-                                                    {item.location && ` · ${item.location}`}
-                                                </div>
-                                            )}
-                                        </td>
-                                    </tr>
-                                ))}
-                            </tbody>
-                        </table>
-                    </div>
-                )}
-            </section>
-
-            <section>
-                <h3>Przeczytane i pominięte pliki ({result.files.length})</h3>
+                <h3 className={styles.sectionTitle}>Przeczytane i pominięte pliki <span className={styles.count}>{result.files.length}</span></h3>
                 <div className={styles.tableScroll}>
                     <table className={styles.table}>
                         <thead><tr><th>Plik</th><th>Rola</th><th>Status</th><th>Uwagi</th></tr></thead>
@@ -113,13 +167,6 @@ const Result: React.FC<{ analysis: Analysis }> = ({ analysis }) => {
                     </p>
                 )}
             </section>
-
-            {notes.length > 0 && (
-                <section>
-                    <h3>Ostrzeżenia i pokrycie</h3>
-                    <ul className={styles.notes}>{notes.map((note) => <li key={note}>⚠ {note}</li>)}</ul>
-                </section>
-            )}
         </>
     );
 };
@@ -133,11 +180,11 @@ const Pending: React.FC<{ tender: Tender; analysis: Analysis | undefined; loadin
         case 'queued':
         case 'resolving':
         case 'analyzing':
-            return <p className={styles.notice} role="status">⏳ Analiza trwa. Wynik pojawi się tutaj sam.</p>;
+            return <p className={styles.notice} role="status"><Icon name="clock" /> Analiza trwa. Wynik pojawi się tutaj sam.</p>;
         case 'waiting_documents':
             return (
                 <p className={styles.notice} role="status">
-                    ⏳ Czekam, aż zamawiający opublikuje komplet dokumentów
+                    <Icon name="clock" /> Czekam, aż zamawiający opublikuje komplet dokumentów
                     {analysis.waiting?.nextCheckAt && <> (następne sprawdzenie {formatCheckTime(analysis.waiting.nextCheckAt)})</>}.
                     Analiza ruszy sama.
                 </p>
@@ -146,7 +193,7 @@ const Pending: React.FC<{ tender: Tender; analysis: Analysis | undefined; loadin
             const source = analysis.documents?.sourceUrl;
             return (
                 <p className={styles.notice}>
-                    ⚠ {analysis.error?.message ?? analysisBadge(tender)?.title ?? 'Analiza się nie powiodła.'}
+                    <Icon name="alert" /> {analysis.error?.message ?? analysisBadge(tender)?.title ?? 'Analiza się nie powiodła.'}
                     {source && <> <a href={source} target="_blank" rel="noopener noreferrer">Otwórz stronę postępowania <ExternalIcon /></a></>}
                 </p>
             );
@@ -155,9 +202,9 @@ const Pending: React.FC<{ tender: Tender; analysis: Analysis | undefined; loadin
 };
 
 /**
- * Okno szczegółów oceny przetargu (plan 12.3): werdykt z powodami, wykryty sprzęt z cytatami, pliki z linkami do oryginałów,
- * ostrzeżenia, a w stopce ręczny status. Wynik jest podpowiedzią, status ustawia człowiek (D7).
- * `<dialog>` daje pułapkę fokusu, Esc i powrót fokusu na element, który otworzył okno.
+ * Okno szczegółów oceny przetargu: po lewej werdykt systemu, decyzja człowieka (status) i ocena modelu, po prawej materiał
+ * dowodowy (pozycje z cytatami, ostrzeżenia, pliki z linkami do oryginałów). Wynik jest podpowiedzią, status ustawia
+ * człowiek (D7). `<dialog>` daje pułapkę fokusu, Esc i powrót fokusu na element, który otworzył okno.
  */
 const AssessmentDialog: React.FC<Props> = ({ tender, canAct, onClose }) => {
     const { user, role } = useAuth();
@@ -176,9 +223,12 @@ const AssessmentDialog: React.FC<Props> = ({ tender, canAct, onClose }) => {
     }, [onClose]);
 
     const isRealAccount = Boolean(user && !user.isAnonymous);
-    const documents = analysis?.documents;
-    const fileCount = documents?.files.length ?? 0;
+    const canRate = isRealAccount && Boolean(role);
+    const rateable = Boolean(analysis?.result && analysis.status === 'done');
+    // Ocenę wczytujemy tylko dla zakończonej analizy (inaczej nie ma czego oceniać)
+    const feedback = useAnalysisFeedback(tender.id, analysis, canRate && rateable);
     const copy = analysis?.result ? itemsForReport(analysis.result.items) : null;
+    const source = getSourceConfig(tender.source);
 
     const handleKeyDown = (event: React.KeyboardEvent<HTMLDialogElement>) => {
         // Skróty listy (J/K, S, 0 ...) nie mogą działać pod oknem; zostają tylko Esc (obsługuje <dialog>) i 1-4 jak na karcie
@@ -228,67 +278,84 @@ const AssessmentDialog: React.FC<Props> = ({ tender, canAct, onClose }) => {
             }}
         >
             <header className={styles.header}>
-                <div>
-                    <h2 id="assessment-title" className={styles.heading}>Ocena przetargu</h2>
-                    <p className={styles.tenderTitle}>{tender.title}</p>
-                    <p className={styles.muted}>{[tender.buyerName, tender.buyerCity, tender.publicationNumber].filter(Boolean).join(' · ')}</p>
-                    {analysis && (
-                        <p className={styles.muted}>
-                            {analysis.finishedAt && <>Ocena {when(analysis.finishedAt)}</>}
-                            {analysis.requestedByEmail && <> · zlecił {analysis.requestedByEmail}</>}
-                            {documents?.platform && (
-                                <> · dokumenty: <SourceLink url={documents.sourceUrl}>{platformName({ platform: documents.platform, sourceUrl: documents.sourceUrl ?? undefined })}{fileCount > 0 && ` (${fileCount})`}</SourceLink></>
-                            )}
-                        </p>
-                    )}
+                <div className={styles.headerMain}>
+                    <span className={styles.sourceBadge} style={{ backgroundColor: source.backgroundColor, color: source.color }}>{source.label}</span>
+                    <h2 id="assessment-title" className={styles.tenderTitle}>
+                        <span className={styles.sr}>Ocena przetargu: </span>{tender.title}
+                    </h2>
+                    <p className={styles.meta}>
+                        {[tender.buyerName, tender.buyerCity, tender.publicationNumber].filter(Boolean).map((part, index) => (
+                            <React.Fragment key={index}>{index > 0 && ' · '}{index === 0 ? <b>{part}</b> : part}</React.Fragment>
+                        ))}
+                    </p>
                 </div>
-                <button type="button" className={styles.close} onClick={() => dialogRef.current?.close()} aria-label="Zamknij">✕</button>
+                <button type="button" className={styles.close} onClick={() => dialogRef.current?.close()} aria-label="Zamknij"><Icon name="x" size={20} /></button>
             </header>
 
-            <div className={styles.body}>
-                {analysis?.stale && (
-                    <div className={styles.banner}>
-                        ⚠ Dokumentacja zmieniła się po ocenie
-                        {analysis.stale.changedFiles.length > 0 && <>: {analysis.stale.changedFiles.map((name) => `„${name}"`).join(', ')}</>}.
-                        {canAct && isRealAccount && <button type="button" onClick={handleReanalyze} disabled={busy}>Analizuj ponownie</button>}
-                    </div>
-                )}
-                {analysis?.documentsMaybeIncomplete && (
-                    <div className={styles.banner}>⚠ Analizę uruchomiono, zanim zamawiający mógł dodać wszystkie pliki. Dokumentacja mogła być niepełna.</div>
-                )}
-                {analysis?.result ? <Result analysis={analysis} /> : <Pending tender={tender} analysis={analysis} loading={loading} error={error} />}
-                {analysis?.result && analysis.status === 'done' && (
-                    <AnalysisFeedback docId={tender.id} analysis={analysis} enabled={isRealAccount && Boolean(role)} />
-                )}
+            <div className={styles.split}>
+                <aside className={styles.rail} aria-label="Werdykt i decyzja">
+                    {analysis?.result && <VerdictBlock analysis={analysis} />}
+
+                    <section className={styles.block} aria-labelledby="assessment-status">
+                        <h3 id="assessment-status" className={styles.blockTitle}>Twoja decyzja</h3>
+                        <div className={styles.statusGrid} role="group" aria-label="Status przetargu">
+                            {TENDER_STATUSES.map((status, index) => (
+                                <button
+                                    key={status}
+                                    type="button"
+                                    className={styles.statusButton}
+                                    style={{ '--status-color': STATUS_CONFIG[status].color } as React.CSSProperties}
+                                    aria-pressed={tender.status === status}
+                                    disabled={!canAct}
+                                    onClick={() => toggleStatus(tender, status)}
+                                    title={`${STATUS_CONFIG[status].label} (klawisz ${index + 1})`}
+                                >
+                                    <span className={styles.dot} aria-hidden="true" />
+                                    <StatusIcon status={status} />
+                                    {STATUS_CONFIG[status].label}
+                                </button>
+                            ))}
+                        </div>
+                        {tender.status && <p className={styles.railMeta}>Ustawił {statusAuthorCaption(tender.statusByEmail, tender.statusAt)}</p>}
+                    </section>
+
+                    {rateable && analysis?.result && (
+                        <AnalysisFeedback controller={feedback} categories={Array.from(new Set(analysis.result.items.map((item) => item.category)))} />
+                    )}
+                </aside>
+
+                <div className={styles.evidence}>
+                    {analysis?.stale && (
+                        <div className={styles.banner}>
+                            <p>
+                                <Icon name="alert" /> Dokumentacja zmieniła się po ocenie
+                                {analysis.stale.changedFiles.length > 0 && <>: {analysis.stale.changedFiles.map((name) => `„${name}"`).join(', ')}</>}.
+                            </p>
+                            {canAct && isRealAccount && <button type="button" onClick={handleReanalyze} disabled={busy}>Analizuj ponownie</button>}
+                        </div>
+                    )}
+                    {analysis?.documentsMaybeIncomplete && (
+                        <div className={styles.banner}><p><Icon name="alert" /> Analizę uruchomiono, zanim zamawiający mógł dodać wszystkie pliki. Dokumentacja mogła być niepełna.</p></div>
+                    )}
+                    {analysis?.result
+                        ? <Evidence analysis={analysis} feedback={rateable && canRate ? feedback : null} />
+                        : <Pending tender={tender} analysis={analysis} loading={loading} error={error} />}
+                </div>
             </div>
 
             <footer className={styles.footer}>
-                <div className={styles.statusRow} role="group" aria-label="Status przetargu">
-                    <span className={styles.muted}>Status:</span>
-                    {TENDER_STATUSES.map((status, index) => (
-                        <button
-                            key={status}
-                            type="button"
-                            className={`${styles.statusButton} ${tender.status === status ? styles.statusActive : ''}`}
-                            style={{ '--status-color': STATUS_CONFIG[status].color } as React.CSSProperties}
-                            aria-pressed={tender.status === status}
-                            disabled={!canAct}
-                            onClick={() => toggleStatus(tender, status)}
-                            title={`${STATUS_CONFIG[status].label} (klawisz ${index + 1})`}
-                        >
-                            {STATUS_CONFIG[status].icon} {STATUS_CONFIG[status].label}
-                        </button>
-                    ))}
-                </div>
-                <div className={styles.actions}>
-                    {message && <span className={styles.muted} role="status">{message}</span>}
-                    {copy && <button type="button" onClick={handleCopy}>Kopiuj pozycje</button>}
-                    {canAct && analysis && ['done', 'failed', 'needs_manual'].includes(analysis.status) && (
-                        <button type="button" onClick={handleReanalyze} disabled={busy || !isRealAccount} title={isRealAccount ? undefined : 'Zaloguj się, aby uruchomić analizę'}>
-                            Analizuj ponownie
-                        </button>
-                    )}
-                    <button type="button" onClick={() => dialogRef.current?.close()}>Zamknij</button>
+                <div className={styles.footerRow}>
+                    <a className={styles.linkButton} href={tender.link} target="_blank" rel="noopener noreferrer">Zobacz ogłoszenie <ExternalIcon /></a>
+                    <div className={styles.actions}>
+                        {message && <span className={styles.message} role="status">{message}</span>}
+                        {copy && <button type="button" onClick={handleCopy}><Icon name="copy" />Kopiuj pozycje</button>}
+                        {canAct && analysis && ['done', 'failed', 'needs_manual'].includes(analysis.status) && (
+                            <button type="button" onClick={handleReanalyze} disabled={busy || !isRealAccount} title={isRealAccount ? undefined : 'Zaloguj się, aby uruchomić analizę'}>
+                                <Icon name="refresh" />Analizuj ponownie
+                            </button>
+                        )}
+                        <button type="button" onClick={() => dialogRef.current?.close()}>Zamknij</button>
+                    </div>
                 </div>
                 {role === 'admin' && analysis?.engine && (
                     <p className={styles.admin}>

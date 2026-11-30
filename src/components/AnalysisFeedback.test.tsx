@@ -1,7 +1,8 @@
 import React from 'react';
 import { act } from 'react';
 import { createRoot, Root } from 'react-dom/client';
-import AnalysisFeedback from './AnalysisFeedback';
+import AnalysisFeedback, { ItemRatingButtons } from './AnalysisFeedback';
+import { useAnalysisFeedback } from '../hooks/useAnalysisFeedback';
 import { Analysis } from '../types/Analysis';
 import { StoredFeedback } from '../types/AnalysisFeedback';
 import { getAnalysisFeedback, saveAnalysisFeedback } from '../utils/tendersApi';
@@ -23,6 +24,19 @@ const stored = (extra: Partial<StoredFeedback> = {}): StoredFeedback => ({
     note: 'brakuje UPS', updatedAt: '2026-11-09T10:00:00.000Z', runId: 'run2', verdict: 'ODPUŚCIĆ', revision: 1, ...extra
 });
 
+/** Tak jak w oknie oceny: jeden stan (hook), panel w lewej kolumnie i przyciski ocen w wierszach tabeli. */
+const Harness: React.FC<{ enabled: boolean }> = ({ enabled }) => {
+    const controller = useAnalysisFeedback('T1', analysis, enabled);
+    return (
+        <>
+            <AnalysisFeedback controller={controller} categories={['SERWER', 'NAS']} />
+            {(analysis.result?.items ?? []).map((entry, index) => (
+                <ItemRatingButtons key={index} controller={controller} index={index} itemLabel={entry.category} />
+            ))}
+        </>
+    );
+};
+
 let container: HTMLDivElement;
 let root: Root;
 
@@ -40,9 +54,10 @@ afterEach(() => {
 });
 
 const render = async (enabled = true) => {
-    await act(async () => { root.render(<AnalysisFeedback docId="T1" analysis={analysis} enabled={enabled} />); });
+    await act(async () => { root.render(<Harness enabled={enabled} />); });
 };
 const button = (name: string) => Array.from(container.querySelectorAll('button')).find((b) => b.textContent?.trim() === name) as HTMLButtonElement;
+const itemButtons = (label: string) => Array.from(container.querySelectorAll(`[aria-label="Ocena pozycji: ${label}"] button`)) as HTMLButtonElement[];
 const click = async (el: HTMLElement) => { await act(async () => { el.click(); }); };
 const type = async (el: HTMLInputElement | HTMLTextAreaElement, value: string) => {
     const proto = el instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
@@ -52,7 +67,7 @@ const type = async (el: HTMLInputElement | HTMLTextAreaElement, value: string) =
     });
 };
 
-describe('AnalysisFeedback', () => {
+describe('ocena wyniku analizy (panel i oceny pozycji)', () => {
     it('bez konta z uprawnieniami nie pyta o ocenę i nie woła API', async () => {
         await render(false);
         expect(container.textContent).toContain('Zaloguj się');
@@ -66,11 +81,11 @@ describe('AnalysisFeedback', () => {
         expect(container.textContent).toContain('Zaznacz coś albo napisz notatkę');
     });
 
-    it('wysyła werdykt, oceny pozycji, brakujące pozycje i notatkę', async () => {
+    it('wysyła werdykt, ocenę pozycji z tabeli, brakujące pozycje i notatkę z jednego stanu', async () => {
         await render();
         await click(button('Za łagodny'));
-        await click(container.querySelectorAll('[aria-label="Ocena wykrytych pozycji"] li')[1].querySelectorAll('button')[2] as HTMLElement); // NAS: Zła ilość
-        await click(button('+ Dodaj brakującą pozycję'));
+        await click(itemButtons('NAS')[2]); // NAS: Zła ilość
+        await click(button('+ Brakująca pozycja'));
         await type(container.querySelector('[aria-label="Kategoria brakującej pozycji"]') as HTMLInputElement, ' UPS ');
         await type(container.querySelector('[aria-label="Ilość brakującej pozycji"]') as HTMLInputElement, '3');
         await type(container.querySelector('textarea') as HTMLTextAreaElement, ' brakuje UPS ');
@@ -82,19 +97,23 @@ describe('AnalysisFeedback', () => {
         expect(container.textContent).toContain('Zapisano ocenę');
     });
 
-    it('ponowne kliknięcie zaznaczonej opcji cofa wybór', async () => {
+    it('ponowne kliknięcie zaznaczonej opcji cofa wybór (werdykt i pozycja)', async () => {
         await render();
         await click(button('Trafny'));
         expect(button('Trafny').getAttribute('aria-pressed')).toBe('true');
         await click(button('Trafny'));
         expect(button('Trafny').getAttribute('aria-pressed')).toBe('false');
+        await click(itemButtons('SERWER')[0]);
+        expect(itemButtons('SERWER')[0].getAttribute('aria-pressed')).toBe('true');
+        await click(itemButtons('SERWER')[0]);
+        expect(itemButtons('SERWER')[0].getAttribute('aria-pressed')).toBe('false');
     });
 
-    it('wypełnia formularz zapisaną oceną tego samego przebiegu', async () => {
+    it('wypełnia panel i przyciski w tabeli zapisaną oceną tego samego przebiegu', async () => {
         getMock.mockResolvedValue(stored());
         await render();
         expect(button('Za ostry').getAttribute('aria-pressed')).toBe('true');
-        expect(container.querySelectorAll('[aria-label="Ocena wykrytych pozycji"] li')[1].querySelectorAll('button')[2].getAttribute('aria-pressed')).toBe('true');
+        expect(itemButtons('NAS')[2].getAttribute('aria-pressed')).toBe('true');
         expect((container.querySelector('textarea') as HTMLTextAreaElement).value).toBe('brakuje UPS');
         expect((container.querySelector('[aria-label="Ilość brakującej pozycji"]') as HTMLInputElement).value).toBe('3');
         expect(container.textContent).toContain('Zapisana ocena');
@@ -111,7 +130,7 @@ describe('AnalysisFeedback', () => {
 
     it('brakująca pozycja bez kategorii jest odrzucana przed wysłaniem', async () => {
         await render();
-        await click(button('+ Dodaj brakującą pozycję'));
+        await click(button('+ Brakująca pozycja'));
         await type(container.querySelector('[aria-label="Opis brakującej pozycji"]') as HTMLInputElement, 'coś');
         await click(button('Zapisz ocenę'));
         expect(saveMock).not.toHaveBeenCalled();
