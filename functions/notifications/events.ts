@@ -35,12 +35,19 @@ const docsState = (data: Data | undefined): string | null => text((data?.docsChe
 
 /**
  * Ktoś ustawił albo zmienił status przetargu. Zdjęcie statusu nie jest zdarzeniem.
- * Identyfikator zawiera czas zmiany, więc kolejne zmiany tego samego przetargu to osobne wpisy.
+ * Identyfikator zawiera czas zmiany, więc kolejne zmiany tego samego przetargu to osobne wpisy. Reguły wymuszają
+ * `statusAt` jako czas serwera, ale status zapisany inaczej (skrypt admina, starszy wpis) nie ma tego pola; wtedy
+ * bierzemy czas zdarzenia triggera (`fallbackAtMs`), który jest stały przy ponowieniu i różny przy kolejnej zmianie.
  */
-export const statusEvent = (docId: string, before: Data | undefined, after: Data | undefined): TenderEvent | null => {
+export const statusEvent = (
+  docId: string,
+  before: Data | undefined,
+  after: Data | undefined,
+  fallbackAtMs: number = Date.now(),
+): TenderEvent | null => {
   const status = text(after?.status);
   if (!after || !status || status === text(before?.status)) return null;
-  const at = after.statusAt instanceof Timestamp ? after.statusAt.toMillis() : 'x';
+  const at = after.statusAt instanceof Timestamp ? after.statusAt.toMillis() : fallbackAtMs;
   return {
     id: `status_${docId}_${at}`,
     data: {
@@ -90,7 +97,8 @@ export const recordTenderEvents = onDocumentUpdated(
     const before = event.data?.before.data();
     const after = event.data?.after.data();
     const docId = event.params.docId;
-    for (const item of [statusEvent(docId, before, after), docsEvent(docId, before, after)]) {
+    const eventTime = Date.parse(event.time);
+    for (const item of [statusEvent(docId, before, after, Number.isNaN(eventTime) ? undefined : eventTime), docsEvent(docId, before, after)]) {
       if (item) await writeEvent(item);
     }
   },
