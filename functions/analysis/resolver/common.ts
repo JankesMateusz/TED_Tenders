@@ -64,6 +64,22 @@ const stripDiacritics = (text: string): string =>
 /** Małe litery, bez znaków diakrytycznych, tylko litery i cyfry (do szukania numeru sprawy). */
 export const normalizeCompact = (text: string): string => stripDiacritics(text).replace(/[^a-z0-9]+/g, '');
 
+const isDigit = (char: string | undefined): boolean => char !== undefined && char >= '0' && char <= '9';
+
+/**
+ * Czy `reference` występuje w `haystack` (oba po normalizeCompact) na granicy liczby: numer zaczynający się cyfrą nie może
+ * być końcówką dłuższej liczby, a kończący się cyfrą jej początkiem. Bez tego „1/2026” (12026) trafiałoby w „ZP/11/2026”
+ * (zp112026). Granic literowych nie sprawdzamy, bo prefiks typu „Nr sprawy:” po sklejeniu dotyka numeru.
+ */
+const containsReference = (haystack: string, reference: string): boolean => {
+  for (let at = haystack.indexOf(reference); at !== -1; at = haystack.indexOf(reference, at + 1)) {
+    const startsClean = !isDigit(reference[0]) || !isDigit(haystack[at - 1]);
+    const endsClean = !isDigit(reference[reference.length - 1]) || !isDigit(haystack[at + reference.length]);
+    if (startsClean && endsClean) return true;
+  }
+  return false;
+};
+
 const significantWords = (text: string): string[] =>
   stripDiacritics(text)
     .split(/[^a-z0-9]+/)
@@ -92,7 +108,7 @@ export const matchProceeding = (
   const titleWords = [...new Set(significantWords(hints.title ?? ''))];
 
   if (reference.length >= MIN_REFERENCE_LENGTH) {
-    const byReference = rows.filter((row) => normalizeCompact(row.name).includes(reference));
+    const byReference = rows.filter((row) => containsReference(normalizeCompact(row.name), reference));
     if (byReference.length === 1) return byReference[0];
     if (byReference.length > 1) {
       const narrowed = byReference.filter((row) => titleMatches(row, titleWords));

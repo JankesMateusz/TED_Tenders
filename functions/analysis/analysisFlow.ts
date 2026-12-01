@@ -4,7 +4,7 @@ import { HttpsError } from 'firebase-functions/v2/https';
 import { AnalyzerHttpError, Analyze } from './analyzerClient';
 import { mapResponse } from './analysisMapper';
 import { AnalyzeRequest, CONTRACT_VERSION, ErrorCode } from './contract';
-import { ResolverError, ResolverResult } from './resolver';
+import { ResolverResult } from './resolver';
 import { downloadPolicyOf } from './resolver/downloadPolicy';
 import { TenderRecord } from '../tenders/model';
 import { nextCheckTime, MAX_CHECKS } from './docsCheck/schedule';
@@ -208,7 +208,7 @@ export const processAnalysis = async (payload: AnalysisPayload, attempt: number,
   try {
     resolved = upload ? uploadedAsResolved(upload) : await deps.resolve(tenderSnapshot.data() as TenderRecord);
   } catch (error) {
-    if (!(error instanceof ResolverError)) throw error;
+    // Także błąd nieoczekiwany (sieć, parsowanie): po ostatniej próbie kończymy przebieg, zamiast zostawiać „resolving”
     if (attempt < MAX_ATTEMPTS) throw error;
     return fail('RESOLVER_ERROR', 'Nie udało się pobrać listy plików z platformy, spróbuj później.');
   }
@@ -265,6 +265,7 @@ export const processAnalysis = async (payload: AnalysisPayload, attempt: number,
     if (ok === null) return fail('BUDGET_EXHAUSTED', 'Dzienny limit analiz został wykorzystany. Spróbuj jutro.');
   }
 
+  const urlByPath = new Map(resolved.files.map((file) => [file.path, file.url] as const));
   const manifestDocuments = {
     platform: resolved.platform, sourceUrl: resolved.sourceUrl, fingerprint: resolved.fingerprint, inputHash: current.documents?.inputHash ?? null,
     files: resolved.files.map((file) => ({ path: file.path, url: upload ? null : file.url, bytes: null, status: 'pending' })), excluded: resolved.excluded,
@@ -288,7 +289,10 @@ export const processAnalysis = async (payload: AnalysisPayload, attempt: number,
   try {
     mapped = mapResponse(await deps.analyze(request));
   } catch (error) {
-    if (!(error instanceof AnalyzerHttpError)) throw error;
+    if (!(error instanceof AnalyzerHttpError)) {
+      if (attempt < MAX_ATTEMPTS) throw error;
+      return fail('INTERNAL', 'Wystąpił błąd usługi analizy, spróbuj później.');
+    }
     const failure = classifyHttpFailure(error);
     if (failure.retryable && attempt < MAX_ATTEMPTS) throw error;
     return fail(failure.code, failure.message);
@@ -302,7 +306,7 @@ export const processAnalysis = async (payload: AnalysisPayload, attempt: number,
   const documents = {
     ...manifestDocuments, inputHash: mapped.inputHash,
     files: mapped.downloads.map((download) => ({
-      path: download.path, url: upload ? null : resolved.files.find((file) => file.path === download.path)?.url ?? null, bytes: download.bytes, status: download.status,
+      path: download.path, url: upload ? null : urlByPath.get(download.path) ?? null, bytes: download.bytes, status: download.status,
     })),
   };
 

@@ -344,6 +344,12 @@ describe('dopasowanie postępowania z listy zamawiającego', () => {
         assert.equal(matchProceeding(rows, { referenceNumber: 'zp271.12.2026' })?.id, '1');
     });
 
+    it('numer zaczynający się cyfrą nie trafia w środek dłuższej liczby („1/2026” a „ZP/11/2026”)', () => {
+        const short = [{ id: 'a', name: 'ZP/11/2026 Dostawa komputerów' }];
+        assert.equal(matchProceeding(short, { referenceNumber: '1/2026' }), null);
+        assert.equal(matchProceeding([...short, { id: 'b', name: 'Nr sprawy: 1/2026 Dostawa serwerów' }], { referenceNumber: '1/2026' })?.id, 'b');
+    });
+
     it('kilka wierszy z tym samym numerem: rozstrzyga tytuł, a bez niego brak dopasowania', () => {
         assert.equal(matchProceeding(rows, { referenceNumber: 'ZP 271.14.2026' }), null);
         assert.equal(matchProceeding(rows, { referenceNumber: 'ZP 271.14.2026', title: 'Zakup licencji oprogramowania biurowego' })?.id, '3');
