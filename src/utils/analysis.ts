@@ -47,7 +47,7 @@ const ERROR_TITLES: Record<string, string> = {
     MODEL_ERROR: 'Model zwrócił błąd.',
     TIMEOUT: 'Dokumentacja jest zbyt obszerna do automatycznej analizy.',
     BUDGET_EXHAUSTED: 'Dzienny limit analiz został wykorzystany.',
-    CANCELLED: 'Czekanie na dokumenty zostało anulowane.'
+    CANCELLED: 'Oczekiwanie anulowane. Dokumentacja jest dostępna, uruchom analizę ponownie.'
 };
 
 const errorTitle = (code: string | undefined): string => (code && ERROR_TITLES[code]) || 'Wystąpił błąd analizy.';

@@ -366,11 +366,13 @@ export const cancelWaiting = async (docId: string, deps: Pick<FlowDeps, 'now'>):
     const tenderRef = db.doc(`tenders/${docId}`);
     const [analysis, tender] = await Promise.all([tx.get(ref), tx.get(tenderRef)]);
     if (analysis.data()?.status !== 'waiting_documents') return false;
-    tx.update(ref, {
-      status: 'needs_manual', cancelled: true, leaseUntil: null, finishedAt: Timestamp.fromDate(now),
-      error: { code: 'NO_DOCUMENTS_YET', message: 'Czekanie na dokumenty zostało anulowane.' },
-    });
-    if (tender.exists) tx.update(tenderRef, { analysisSummary: summary('needs_manual', null, 'NO_DOCUMENTS_YET', now) });
+    // Czekanie na okres spokoju znaczy, że pliki już są: nie wolno twierdzić, że dokumentacji brak
+    const documentsExist = analysis.data()?.waiting?.reason === 'QUIET_PERIOD';
+    const error = documentsExist
+      ? { code: 'CANCELLED' as const, message: 'Oczekiwanie anulowane. Dokumentacja jest dostępna, uruchom analizę ponownie.' }
+      : { code: 'NO_DOCUMENTS_YET' as const, message: 'Czekanie na dokumenty zostało anulowane.' };
+    tx.update(ref, { status: 'needs_manual', cancelled: true, leaseUntil: null, finishedAt: Timestamp.fromDate(now), error });
+    if (tender.exists) tx.update(tenderRef, { analysisSummary: summary('needs_manual', null, error.code, now) });
     return true;
   });
 };

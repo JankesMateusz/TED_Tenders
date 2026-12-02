@@ -414,6 +414,19 @@ describe('analiza przetargu', () => {
             assert.equal(await cancelWaiting(DOC_ID, deps), false);
         });
 
+        it('anulowanie w okresie spokoju: pliki są, więc kod CANCELLED zamiast NO_DOCUMENTS_YET', async () => {
+            const deps = makeDeps({ resolve: async () => none });
+            await requestAnalysis(input(), deps);
+            await processAnalysis(deps.state.queued[0], 1, deps);
+            await db.doc(`analyses/${DOC_ID}`).update({ 'waiting.reason': 'QUIET_PERIOD' });
+
+            assert.equal(await cancelWaiting(DOC_ID, deps), true);
+            const analysis = await analysisOf();
+            assert.equal(analysis.status, 'needs_manual');
+            assert.equal(analysis.error.code, 'CANCELLED');
+            assert.equal((await tenderOf()).analysisSummary.errorCode, 'CANCELLED');
+        });
+
         it('świeże ogłoszenie: po analizie planuje kontrolę na następny dzień roboczy 9:00, a zmiana listy plików oznacza wynik jako nieaktualny', async () => {
             const initial = recent({ files: [{ path: 'a.pdf', url: 'https://ezamowienia.gov.pl/a', platformFileId: '1', publishedAt: '2026-11-09T09:00:00' }] });
             let current = initial;
