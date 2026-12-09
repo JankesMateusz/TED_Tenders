@@ -42,7 +42,8 @@ interface EnqueueDocsChecksResult {
 const enqueueDocsChecks = httpsCallable<{ sinceDay?: string }, EnqueueDocsChecksResult>(functions, 'enqueueDocsChecks');
 const requeueProfileDocsChecks = httpsCallable<void, EnqueueDocsChecksResult>(functions, 'requeueProfileDocsChecks');
 
-const AdminPanel: React.FC<{ online: OnlineEntry[]; onClose: () => void }> = ({ online, onClose }) => {
+/** Zawartość zakładki „Użytkownicy” w panelu użytkownika (tylko administrator). */
+const AdminPanel: React.FC<{ online: OnlineEntry[] }> = ({ online }) => {
     const [users, setUsers] = useState<UserProfile[]>([]);
     const [listError, setListError] = useState<string | null>(null);
     const [email, setEmail] = useState('');
@@ -147,115 +148,108 @@ const AdminPanel: React.FC<{ online: OnlineEntry[]; onClose: () => void }> = ({ 
     };
 
     return (
-        <div className={styles.overlay} onClick={onClose}>
-            <div className={styles.panel} role="dialog" aria-label="Użytkownicy" onClick={(event) => event.stopPropagation()}>
-                <div className={styles.panelHeader}>
-                    <h2 style={{ margin: 0 }}>Użytkownicy</h2>
-                    <button className={styles.userBarButton} type="button" onClick={onClose}>Zamknij</button>
-                </div>
+        <>
+            <h3 style={{ margin: '0 0 8px' }}>
+                Teraz na stronie ({online.length}: {online.filter((o) => o.isAnonymous).length} gości,{' '}
+                {online.filter((o) => !o.isAnonymous).length} zalogowanych)
+            </h3>
+            <ul className={styles.userList} style={{ margin: '0 0 20px' }}>
+                {online.length === 0 && <li className={styles.userItem}><small className={styles.role}>Nikt.</small></li>}
+                {online.map((o) => (
+                    <li key={o.uid} className={styles.userItem}>
+                        <span>{o.isAnonymous ? `Gość (${o.uid.slice(0, 6)})` : o.email}</span>
+                        <small className={styles.role}>aktywność: {formatDate(o.lastSeen.toISOString())}</small>
+                    </li>
+                ))}
+            </ul>
 
-                <h3 style={{ margin: '0 0 8px' }}>
-                    Teraz na stronie ({online.length}: {online.filter((o) => o.isAnonymous).length} gości,{' '}
-                    {online.filter((o) => !o.isAnonymous).length} zalogowanych)
-                </h3>
-                <ul className={styles.userList} style={{ margin: '0 0 20px' }}>
-                    {online.length === 0 && <li className={styles.userItem}><small className={styles.role}>Nikt.</small></li>}
-                    {online.map((o) => (
-                        <li key={o.uid} className={styles.userItem}>
-                            <span>{o.isAnonymous ? `Gość (${o.uid.slice(0, 6)})` : o.email}</span>
-                            <small className={styles.role}>aktywność: {formatDate(o.lastSeen.toISOString())}</small>
-                        </li>
-                    ))}
-                </ul>
-
-                <form className={styles.inviteRow} onSubmit={handleInvite}>
-                    <input
-                        className={styles.input}
-                        type="email"
-                        placeholder="Email zapraszanej osoby"
-                        value={email}
-                        onChange={(event) => setEmail(event.target.value)}
-                        required
-                    />
-                    <button className={styles.primaryButton} style={{ margin: 0 }} type="submit" disabled={isInviting}>
-                        {isInviting ? 'Zapraszanie...' : 'Zaproś'}
-                    </button>
-                </form>
-
-                {inviteError && <p className={styles.error} role="alert">{inviteError}</p>}
-
-                {invite && (
-                    <div className={styles.linkBox}>
-                        <strong>Konto {invite.email} gotowe.</strong> Przekaż tej osobie link do ustawienia hasła:
-                        <code className={styles.linkText}>{invite.link}</code>
-                        <button className={styles.userBarButton} type="button" onClick={handleCopy}>
-                            {copied ? 'Skopiowano' : 'Kopiuj link'}
-                        </button>
-                    </div>
-                )}
-
-                <h3 style={{ margin: '20px 0 8px' }}>Sprawdzanie dokumentów</h3>
-                <p style={{ margin: '0 0 8px' }}>
-                    <small className={styles.role}>
-                        Nowe przetargi IT są sprawdzane automatycznie. Ten przycisk obejmuje także te, które były w bazie wcześniej i nie mają jeszcze wyniku.
-                    </small>
-                </p>
-                <div className={styles.inviteRow}>
-                    <input
-                        className={styles.input}
-                        type="date"
-                        aria-label="Tylko przetargi opublikowane od (puste = wszystkie)"
-                        title="Tylko przetargi opublikowane od tej daty (puste = wszystkie)"
-                        value={docsSinceDay}
-                        onChange={(event) => setDocsSinceDay(event.target.value)}
-                    />
-                    <button className={styles.primaryButton} style={{ margin: 0 }} type="button" disabled={isQueueingDocs} onClick={handleQueueDocs}>
-                        {isQueueingDocs ? 'Kolejkowanie...' : 'Sprawdź dokumenty'}
-                    </button>
-                </div>
-                <p style={{ margin: '8px 0' }}>
-                    <small className={styles.role}>
-                        Przetargi, w których ogłoszenie podaje tylko stronę zamawiającego, są teraz sprawdzane ponownie. Ten przycisk wznawia te, które zostały oznaczone wcześniej.
-                    </small>
-                </p>
-                <button className={styles.primaryButton} style={{ margin: 0 }} type="button" disabled={isQueueingDocs} onClick={handleRequeueProfileDocs}>
-                    {isQueueingDocs ? 'Kolejkowanie...' : 'Wznów sprawdzanie stron zamawiających'}
+            <form className={styles.inviteRow} onSubmit={handleInvite}>
+                <input
+                    className={styles.input}
+                    type="email"
+                    placeholder="Email zapraszanej osoby"
+                    value={email}
+                    onChange={(event) => setEmail(event.target.value)}
+                    required
+                />
+                <button className={styles.primaryButton} style={{ margin: 0 }} type="submit" disabled={isInviting}>
+                    {isInviting ? 'Zapraszanie...' : 'Zaproś'}
                 </button>
-                {docsMessage && <p className={docsMessage.isError ? styles.error : styles.role} role={docsMessage.isError ? 'alert' : 'status'}>{docsMessage.text}</p>}
+            </form>
 
-                <DevManifestTool /> {/* DEV-MANIFEST: tymczasowe */}
+            {inviteError && <p className={styles.error} role="alert">{inviteError}</p>}
 
-                {listError && <p className={styles.error} role="alert">{listError}</p>}
-                <ul className={styles.userList}>
-                    {users.map((u) => (
-                        <li key={u.uid} className={styles.userItem}>
-                            <span>
-                                {u.email}
-                                <br />
-                                <small className={styles.role}>
-                                    {STATUS_LABELS[u.status]}
-                                    {u.lastSignInAt && ` (ostatnie logowanie: ${formatDate(u.lastSignInAt)})`}
-                                </small>
-                            </span>
-                            <span className={styles.role}>
-                                {u.role === 'admin' ? 'administrator' : 'członek'}
-                                {u.status !== 'active' && (
-                                    <button
-                                        className={styles.userBarButton}
-                                        style={{ marginLeft: 8 }}
-                                        type="button"
-                                        disabled={isInviting}
-                                        onClick={() => sendInvite(u.email, false)}
-                                    >
-                                        Nowy link
-                                    </button>
-                                )}
-                            </span>
-                        </li>
-                    ))}
-                </ul>
+            {invite && (
+                <div className={styles.linkBox}>
+                    <strong>Konto {invite.email} gotowe.</strong> Przekaż tej osobie link do ustawienia hasła:
+                    <code className={styles.linkText}>{invite.link}</code>
+                    <button className={styles.userBarButton} type="button" onClick={handleCopy}>
+                        {copied ? 'Skopiowano' : 'Kopiuj link'}
+                    </button>
+                </div>
+            )}
+
+            <h3 style={{ margin: '20px 0 8px' }}>Sprawdzanie dokumentów</h3>
+            <p style={{ margin: '0 0 8px' }}>
+                <small className={styles.role}>
+                    Nowe przetargi IT są sprawdzane automatycznie. Ten przycisk obejmuje także te, które były w bazie wcześniej i nie mają jeszcze wyniku.
+                </small>
+            </p>
+            <div className={styles.inviteRow}>
+                <input
+                    className={styles.input}
+                    type="date"
+                    aria-label="Tylko przetargi opublikowane od (puste = wszystkie)"
+                    title="Tylko przetargi opublikowane od tej daty (puste = wszystkie)"
+                    value={docsSinceDay}
+                    onChange={(event) => setDocsSinceDay(event.target.value)}
+                />
+                <button className={styles.primaryButton} style={{ margin: 0 }} type="button" disabled={isQueueingDocs} onClick={handleQueueDocs}>
+                    {isQueueingDocs ? 'Kolejkowanie...' : 'Sprawdź dokumenty'}
+                </button>
             </div>
-        </div>
+            <p style={{ margin: '8px 0' }}>
+                <small className={styles.role}>
+                    Przetargi, w których ogłoszenie podaje tylko stronę zamawiającego, są teraz sprawdzane ponownie. Ten przycisk wznawia te, które zostały oznaczone wcześniej.
+                </small>
+            </p>
+            <button className={styles.primaryButton} style={{ margin: 0 }} type="button" disabled={isQueueingDocs} onClick={handleRequeueProfileDocs}>
+                {isQueueingDocs ? 'Kolejkowanie...' : 'Wznów sprawdzanie stron zamawiających'}
+            </button>
+            {docsMessage && <p className={docsMessage.isError ? styles.error : styles.role} role={docsMessage.isError ? 'alert' : 'status'}>{docsMessage.text}</p>}
+
+            <DevManifestTool /> {/* DEV-MANIFEST: tymczasowe */}
+
+            {listError && <p className={styles.error} role="alert">{listError}</p>}
+            <ul className={styles.userList}>
+                {users.map((u) => (
+                    <li key={u.uid} className={styles.userItem}>
+                        <span>
+                            {u.email}
+                            <br />
+                            <small className={styles.role}>
+                                {STATUS_LABELS[u.status]}
+                                {u.lastSignInAt && ` (ostatnie logowanie: ${formatDate(u.lastSignInAt)})`}
+                            </small>
+                        </span>
+                        <span className={styles.role}>
+                            {u.role === 'admin' ? 'administrator' : 'członek'}
+                            {u.status !== 'active' && (
+                                <button
+                                    className={styles.userBarButton}
+                                    style={{ marginLeft: 8 }}
+                                    type="button"
+                                    disabled={isInviting}
+                                    onClick={() => sendInvite(u.email, false)}
+                                >
+                                    Nowy link
+                                </button>
+                            )}
+                        </span>
+                    </li>
+                ))}
+            </ul>
+        </>
     );
 };
 

@@ -12,3 +12,9 @@
     padding: 6px 12px; font: inherit; cursor: pointer; color: var(--text-primary);
     background: var(--bg-secondary); border: 1px solid var(--border-color); border-radius: var(--radius-control);
 }
+.tabs { display: flex; gap: 4px; margin-bottom: 16px; border-bottom: 1px solid var(--border-color); }
+.tab {
+    padding: 8px 12px; font: inherit; cursor: pointer; color: var(--text-secondary);
+    background: none; border: none; border-bottom: 2px solid transparent; margin-bottom: -1px;
+}
+.tab[aria-selected='true'] { color: var(--accent); border-bottom-color: var(--accent); }
