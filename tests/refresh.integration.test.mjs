@@ -173,6 +173,12 @@ const signInAs = async ({ email, password }) => {
 };
 
 before(async () => {
+    // Pliki testowe dzielą jeden emulator Firestore, a testy liczą dokumenty w całej kolekcji "tenders".
+    // Czyścimy dane z poprzednich plików (endpoint emulatora, bez wyzwalania funkcji).
+    const cleared = await fetch(`http://127.0.0.1:8080/emulator/v1/projects/${PROJECT_ID}/databases/(default)/documents`, {
+        method: 'DELETE'
+    });
+    assert.ok(cleared.ok, `czyszczenie emulatora Firestore nie powiodło się: ${cleared.status}`);
     await new Promise((resolve) => server.listen(STUB_PORT, '127.0.0.1', resolve));
     execFileSync('node', ['functions/scripts/setAdmin.js', PROJECT_ID, ADMIN.email, ADMIN.password], { stdio: 'inherit' });
     const member = await admin.auth().createUser(MEMBER);
@@ -371,7 +377,7 @@ describe('Baza Konkurencyjności', () => {
         assert.equal(search.get('status[0]'), 'PUBLISHED');
         assert.equal(search.get('publicationDateRange[from]'), addDays(today, -2));
         assert.equal(search.get('publicationDateRange[to]'), today);
-        assert.equal([...search.keys()].filter((key) => key.startsWith('cpvItem[')).length, 119);
+        assert.equal([...search.keys()].filter((key) => key.startsWith('cpvItem[')).length, 120);
 
         const doc = await db.doc('tenders/BAZA_KONKURENCYJNOSCI_900001').get();
         assert.ok(doc.exists);

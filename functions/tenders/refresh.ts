@@ -5,8 +5,9 @@ import { REGION, requireMember } from '../access';
 import { addDays, isValidDay, todayInWarsaw } from './dates';
 import { fetchBaza } from './bazakonkurencyjnosci';
 import { fetchEzamowienia } from './ezamowienia';
-import { SourceResult, TENDER_SOURCES, TenderSource } from './model';
-import { expiryFrom, saveNewTenders } from './store';
+import { FetchOptions, SourceResult, TENDER_SOURCES, TenderSource } from './model';
+import { expiryFrom, findExistingIds, saveNewTenders } from './store';
+import { isFullSweepRun, scheduledRefreshTarget } from './schedule';
 import { fetchTed } from './ted';
 
 const LOCK_PATH = 'meta/refreshLock';
@@ -63,12 +64,18 @@ const resolveDay = (requested: unknown): string => {
 
 export interface RefreshOptions {
   sources?: TenderSource[];
+  /**
+   * Tryb przyrostowy: źródła mogą przerwać pobieranie na pierwszej stronie znanych ogłoszeń, zamiast pobierać
+   * cały dzień. Dotyczy tylko bieżącego dnia; dzień zakończony zawsze pobieramy w całości.
+   */
+  incremental?: boolean;
 }
 
-const FETCHERS: Record<TenderSource, (day: string) => Promise<SourceResult>> = {
+const FETCHERS: Record<TenderSource, (day: string, options: FetchOptions) => Promise<SourceResult>> = {
   TED: fetchTed,
   E_ZAMOWIENIA: fetchEzamowienia,
-  BAZA_KONKURENCYJNOSCI: fetchBaza,
+  // Baza ma własne sprawdzanie znanych ogłoszeń (drugi parametr), więc opcje trybu przyrostowego jej nie dotyczą
+  BAZA_KONKURENCYJNOSCI: (day) => fetchBaza(day),
 };
 
 /** Czy Baza była pobierana na tyle niedawno, że kolejne odpytanie źródła nie ma sensu. */
@@ -87,6 +94,8 @@ export const refreshDay = async (day: string, requestedBy: string, options: Refr
   const requested = options.sources ?? DEFAULT_SOURCES;
   // Dzień pobrany po jego zakończeniu jest kompletny; pobrany w trakcie może nie mieć jeszcze późniejszych ogłoszeń
   const dayIsOver = todayInWarsaw() > day;
+  const incremental = Boolean(options.incremental) && !dayIsOver;
+  const fetchOptions: FetchOptions = incremental ? { findKnownIds: findExistingIds } : {};
 
   await acquireLock(requestedBy);
   try {
@@ -97,7 +106,18 @@ export const refreshDay = async (day: string, requestedBy: string, options: Refr
       sources = requested.filter((source) => source !== BAZA);
     }
 
-    const results = await Promise.all(sources.map((source) => FETCHERS[source](day)));
+    // Czas etapów trafia do logu, żeby przy spowolnieniu było widać, czy zawiniło źródło, czy zapis
+    const timings: Record<string, number> = {};
+    const results = await Promise.all(
+      sources.map(async (source) => {
+        const startedAt = Date.now();
+        try {
+          return await FETCHERS[source](day, fetchOptions);
+        } finally {
+          timings[source] = Date.now() - startedAt;
+        }
+      })
+    );
     const bySource = new Map<TenderSource, SourceResult>(sources.map((source, index) => [source, results[index]]));
     const errors = results.flatMap((result) => result.errors);
     const records = results.flatMap((result) => result.records);
@@ -107,7 +127,14 @@ export const refreshDay = async (day: string, requestedBy: string, options: Refr
       throw new HttpsError('unavailable', 'Nie udało się pobrać przetargów z żadnego źródła.');
     }
 
+    const saveStartedAt = Date.now();
     const saved = await saveNewTenders(records);
+    console.log(
+      `Czasy odświeżenia ${day} (ms, ${incremental ? 'przyrostowo' : 'pełne'}): ${JSON.stringify({
+        ...timings,
+        zapis: Date.now() - saveStartedAt,
+      })}`
+    );
 
     const now = new Date();
     // Zapis tylko po pełnym sukcesie, żeby dzień z brakującym źródłem został pobrany ponownie.
@@ -134,6 +161,7 @@ export const refreshDay = async (day: string, requestedBy: string, options: Refr
       existing: saved.existing,
       errors,
       skipped,
+      incremental,
     };
   } finally {
     await releaseLock();
@@ -159,10 +187,31 @@ export const refreshTenders = onCall(
   }
 );
 
-/** Przebieg zadania cyklicznego: błąd jest logowany, a zajęta blokada (trwa inne odświeżanie) pomijana. */
-const runScheduledRefresh = async (label: string, sources?: TenderSource[]): Promise<void> => {
+/** Czy dziennik potwierdza, że dzień został pobrany po jego zakończeniu. */
+const isDayComplete = async (day: string): Promise<boolean> => {
+  const snapshot = await getFirestore().doc(`${REFRESH_LOG_COLLECTION}/${day}`).get();
+  return snapshot.data()?.complete === true;
+};
+
+/**
+ * Przebieg zadania cyklicznego: błąd jest logowany, a zajęta blokada (trwa inne odświeżanie) pomijana.
+ * Z `finalizePreviousDay` przebieg w godzinie po północy domyka poprzedni dzień (patrz `scheduledRefreshTarget`);
+ * gdy dziennik już go oznacza jako kompletny, kolejne przebiegi tej godziny nic nie robią, a po błędzie ponawiają.
+ */
+const runScheduledRefresh = async (
+  label: string,
+  sources?: TenderSource[],
+  finalizePreviousDay = false
+): Promise<void> => {
   try {
-    const result = await refreshDay(todayInWarsaw(), SCHEDULER_UID, { sources });
+    const target = finalizePreviousDay ? scheduledRefreshTarget() : { day: todayInWarsaw(), finalizing: false };
+    if (target.finalizing && (await isDayComplete(target.day))) {
+      console.log(`Pominięto: ${label.toLowerCase()} (dzień ${target.day} jest już kompletny).`);
+      return;
+    }
+    // Przebieg o pełnej godzinie i domknięcie dnia pobierają wszystko, pozostałe tylko nowe ogłoszenia
+    const incremental = !target.finalizing && !isFullSweepRun();
+    const result = await refreshDay(target.day, SCHEDULER_UID, { sources, incremental });
     console.log(`${label} zakończone:`, JSON.stringify(result));
   } catch (error) {
     // Blokada zajęta (ręczne odświeżenie w toku) to nie błąd: kolejny przebieg nadrobi
@@ -175,33 +224,44 @@ const runScheduledRefresh = async (label: string, sources?: TenderSource[]): Pro
 };
 
 /**
+ * Zadanie cykliczne zwykle kończy się w kilka-kilkanaście sekund. Krótszy limit niż w wywołaniu z aplikacji
+ * ogranicza koszt, gdy źródło zwolni (Cloud Run liczy każdą sekundę, także oczekiwania na odpowiedź).
+ */
+const SCHEDULED_TIMEOUT_SECONDS = 120;
+
+const SCHEDULE_OPTIONS = {
+  region: REGION,
+  timeZone: 'Europe/Warsaw',
+  timeoutSeconds: SCHEDULED_TIMEOUT_SECONDS,
+  memory: '512MiB' as const,
+  retryCount: 0,
+};
+
+/**
  * Cykliczne odświeżanie dzisiejszego dnia (TED i eZamówienia), żeby lista była aktualna bez otwartej aplikacji.
- * Harmonogram (cron, strefa czasowa) łatwo zmienić poniżej: co 10 minut, od 9:00 do 23:50 czasu warszawskiego.
+ * Harmonogram (cron, strefa czasowa) łatwo zmienić poniżej: co 10 minut, od 9:00 do 23:50 czasu warszawskiego,
+ * tylko w dni robocze (w weekendy ogłoszeń prawie nie ma; w razie potrzeby odświeża się je ręcznie).
  */
 export const scheduledRefresh = onSchedule(
-  {
-    region: REGION,
-    schedule: '*/10 9-23 * * *',
-    timeZone: 'Europe/Warsaw',
-    timeoutSeconds: FUNCTION_TIMEOUT_SECONDS,
-    memory: '512MiB',
-    retryCount: 0,
-  },
-  () => runScheduledRefresh('Zaplanowane odświeżenie')
+  { ...SCHEDULE_OPTIONS, schedule: '*/10 9-23 * * 1-5' },
+  () => runScheduledRefresh('Zaplanowane odświeżenie', undefined, true)
 );
 
 /**
- * Pobieranie z Bazy Konkurencyjności raz dziennie, o 8:00 czasu warszawskiego. Źródło nie ma oficjalnego API,
- * więc odpytujemy je rzadko (poza tym ręcznym przyciskiem w aplikacji). Obejmuje dzień bieżący i dwa poprzednie.
+ * W godzinie po północy (0:00-0:50) domyka poprzedni dzień, żeby wykres trendu nie pokazywał zakończonych dni
+ * jako niekompletnych. Działa wtorek-sobota, czyli po dniach roboczych (sobota po północy domyka piątek).
+ */
+export const scheduledRefreshFinalize = onSchedule(
+  { ...SCHEDULE_OPTIONS, schedule: '*/10 0 * * 2-6' },
+  () => runScheduledRefresh('Zaplanowane domknięcie dnia', undefined, true)
+);
+
+/**
+ * Pobieranie z Bazy Konkurencyjności co godzinę, od 9:00 do 23:00 czasu warszawskiego, tylko w dni robocze.
+ * Źródło nie ma oficjalnego API, więc nie odpytujemy go częściej (poza ręcznym przyciskiem w aplikacji).
+ * Obejmuje dzień bieżący i dwa poprzednie.
  */
 export const scheduledBazaRefresh = onSchedule(
-  {
-    region: REGION,
-    schedule: '0 8 * * *',
-    timeZone: 'Europe/Warsaw',
-    timeoutSeconds: FUNCTION_TIMEOUT_SECONDS,
-    memory: '512MiB',
-    retryCount: 0,
-  },
+  { ...SCHEDULE_OPTIONS, schedule: '0 9-23 * * 1-5' },
   () => runScheduledRefresh('Zaplanowane pobieranie z Bazy Konkurencyjności', [BAZA])
 );

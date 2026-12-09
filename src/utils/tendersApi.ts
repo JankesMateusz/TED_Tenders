@@ -17,12 +17,15 @@ import {
     where
 } from 'firebase/firestore';
 import { httpsCallable } from 'firebase/functions';
-import { db, functions } from '../firebase';
+import { ref as storageRef, uploadBytes } from 'firebase/storage';
+import { db, functions, storage } from '../firebase';
+import { newUploadId, uploadPath } from './analysisUpload';
 import { Tender } from '../types/Tender';
 import { TenderStatus } from '../types/TenderStatus';
 import { TenderLabel } from '../types/TenderLabel';
 import { RefreshLogEntry } from './refreshPlan';
 import { TenderComment } from '../types/TenderComment';
+import { FeedbackInput, StoredFeedback } from '../types/AnalysisFeedback';
 import { parseDate, toDayString } from './dateUtils';
 import { AdvertiserDecisions, isAdvertiserDecision } from './advertisers';
 import { commentFromDoc, favoriteFromDoc, favoriteToDoc, tenderFromDoc } from './tenderMapping';
@@ -247,3 +250,65 @@ const checkDocsNowCallable = httpsCallable<{ docId: string }, CheckDocsResult>(f
 
 /** „Sprawdź teraz": serwer od razu pyta platformę o listę plików (tylko konta z rolą, nie sesje anonimowe). */
 export const checkDocsNow = async (docId: string): Promise<CheckDocsResult> => (await checkDocsNowCallable({ docId })).data;
+
+/** Nasłuch pełnego wyniku analizy; używać tylko przy otwartym oknie oceny (każdy odczyt kosztuje). */
+export const subscribeAnalysis = (
+    docId: string,
+    onData: (data: Record<string, any> | undefined) => void,
+    onError: (error: Error) => void
+): Unsubscribe => onSnapshot(doc(db, 'analyses', docId), (snapshot) => onData(snapshot.data()), onError);
+
+export interface AnalyzeResult {
+    state: 'queued' | 'already-running' | 'waiting' | 'exists';
+    runId?: string;
+    nextCheckAt?: string;
+}
+
+export interface AnalyzeOptions {
+    /** Ponowna analiza mimo istniejącego wyniku (usługa pominie model, jeśli dokumentacja się nie zmieniła). */
+    force?: boolean;
+    /** Nie czekaj, aż zamawiający skończy dodawać pliki; wynik dostanie ostrzeżenie o możliwej niepełności. */
+    skipQuiet?: boolean;
+}
+
+const analyzeTenderCallable = httpsCallable<{ docId: string } & AnalyzeOptions, AnalyzeResult>(functions, 'analyzeTender');
+const cancelAnalysisWaitCallable = httpsCallable<{ docId: string }, { cancelled: boolean }>(functions, 'cancelAnalysisWait');
+
+/** „Analizuj": zleca analizę dokumentacji (tylko konta z rolą). Wynik trafia na kartę przez nasłuch bazy. */
+export const analyzeTender = async (docId: string, options: AnalyzeOptions = {}): Promise<AnalyzeResult> =>
+    (await analyzeTenderCallable({ docId, ...options })).data;
+
+/** „Przestań czekać" na dokumenty. */
+export const cancelAnalysisWait = async (docId: string): Promise<boolean> => (await cancelAnalysisWaitCallable({ docId })).data.cancelled;
+
+const saveAnalysisFeedbackCallable = httpsCallable<{ docId: string } & FeedbackInput, { revision: number }>(functions, 'saveAnalysisFeedback');
+const getAnalysisFeedbackCallable = httpsCallable<{ docId: string }, { feedback: StoredFeedback | null }>(functions, 'getAnalysisFeedback');
+
+/** Zapisuje (nadpisuje własną) ocenę wyniku analizy; materiał do poprawiania silnika i promptu. */
+export const saveAnalysisFeedback = async (docId: string, input: FeedbackInput): Promise<number> =>
+    (await saveAnalysisFeedbackCallable({ docId, ...input })).data.revision;
+
+/** Własna zapisana ocena wyniku analizy albo null. */
+export const getAnalysisFeedback = async (docId: string): Promise<StoredFeedback | null> =>
+    (await getAnalysisFeedbackCallable({ docId })).data.feedback;
+
+const analyzeUploadedFilesCallable = httpsCallable<{ docId: string; uploadId: string }, AnalyzeResult>(functions, 'analyzeUploadedFiles');
+
+/**
+ * Ręczne wgranie dokumentacji: pliki idą do Storage (`analysis-uploads/{docId}/{uploadId}/...`), potem serwer
+ * zleca analizę z tych plików. Pliki wgrywamy po kolei (prosty postęp, mały szczyt pamięci).
+ */
+export const uploadAndAnalyze = async (
+    docId: string,
+    files: File[],
+    onProgress: (done: number, total: number) => void = () => undefined
+): Promise<AnalyzeResult> => {
+    const uploadId = newUploadId();
+    onProgress(0, files.length);
+    for (let index = 0; index < files.length; index++) {
+        const file = files[index];
+        await uploadBytes(storageRef(storage, `analysis-uploads/${docId}/${uploadId}/${uploadPath(file)}`), file);
+        onProgress(index + 1, files.length);
+    }
+    return (await analyzeUploadedFilesCallable({ docId, uploadId })).data;
+};

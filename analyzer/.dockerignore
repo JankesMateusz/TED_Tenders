@@ -1,0 +1,13 @@
+.env
+.venv/
+.cache/
+data/
+output*/
+docs/
+tessdata/
+tests/
+scripts/
+contracts/
+__pycache__/
+*.pyc
+.pytest_cache/

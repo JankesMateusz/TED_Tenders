@@ -1,0 +1,29 @@
+{
+  "contract_version": "1",
+  "request_id": "E_ZAMOWIENIA_2026-BZP-00123456_r7f3a",
+  "status": "failed",
+  "engine_version": "1.1.0",
+  "prompt_version": "5229c5a5",
+  "model": "gemini-3.5-flash-lite",
+  "input_hash": null,
+  "downloads": [
+    {
+      "path": "SWZ/Załącznik nr 2 - OPZ.txt",
+      "status": "failed",
+      "note": "HTTP 503",
+      "http_status": 503
+    },
+    {
+      "path": "Część 1/formularz cenowy.txt",
+      "status": "failed",
+      "note": "HTTP 503",
+      "http_status": 503
+    }
+  ],
+  "result": null,
+  "error": {
+    "code": "DOWNLOAD_FAILED",
+    "message": "Nie udało się pobrać żadnego pliku z platformy.",
+    "retryable": true
+  }
+}

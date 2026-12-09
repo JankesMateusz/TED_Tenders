@@ -29,7 +29,7 @@ const isWorkingDay = (day: string): boolean => {
   return weekday !== 0 && weekday !== 6;
 };
 
-const nextWorkingDay = (day: string): string => {
+export const nextWorkingDay = (day: string): string => {
   let next = addDays(day, 1);
   while (!isWorkingDay(next)) next = addDays(next, 1);
   return next;

@@ -549,3 +549,59 @@ describe('settings/cpv (wspólna lista kodów CPV)', () => {
         await assertFails(deleteDoc(doc(admin(), 'settings/cpv')));
     });
 });
+
+describe('analysisFeedback', () => {
+    it('ani członek, ani admin nie czyta ani nie zapisuje ocen wyników', async () => {
+        for (const claims of [{ role: 'member' }, { role: 'admin' }, {}]) {
+            const db = dbFor('member1', claims);
+            await assertFails(getDoc(doc(db, 'analysisFeedback/x__member1')));
+            await assertFails(setDoc(doc(db, 'analysisFeedback/x__member1'), { note: 'a' }));
+        }
+        await assertFails(getDoc(doc(env.unauthenticatedContext().firestore(), 'analysisFeedback/x__member1')));
+    });
+});
+
+describe('analyses (TT-7)', () => {
+    const seed = async () => env.withSecurityRulesDisabled(async (context) => {
+        const db = context.firestore();
+        await setDoc(doc(db, 'analyses/TED_1'), { status: 'done' });
+        await setDoc(doc(db, 'analyses/TED_1/private/raw'), { extraction: {} });
+        await setDoc(doc(db, 'meta/analysisBudget_2026-11-06'), { count: 3 });
+        await setDoc(doc(db, 'meta/refreshLock'), { locked: true });
+    });
+
+    it('zalogowany czyta wynik, niezalogowany nie', async () => {
+        await seed();
+        await assertSucceeds(getDoc(doc(dbFor('member1', { role: 'member' }), 'analyses/TED_1')));
+        await assertFails(getDoc(doc(env.unauthenticatedContext().firestore(), 'analyses/TED_1')));
+    });
+
+    it('klient (także admin) nie zapisuje ani nie usuwa wyniku', async () => {
+        await seed();
+        for (const claims of [{ role: 'member' }, { role: 'admin' }, {}]) {
+            const db = dbFor('member1', claims);
+            await assertFails(setDoc(doc(db, 'analyses/TED_2'), { status: 'done' }));
+            await assertFails(updateDoc(doc(db, 'analyses/TED_1'), { status: 'queued' }));
+            await assertFails(deleteDoc(doc(db, 'analyses/TED_1')));
+        }
+    });
+
+    it('podkolekcja private jest zamknięta dla każdego klienta', async () => {
+        await seed();
+        for (const claims of [{ role: 'member' }, { role: 'admin' }, {}]) {
+            const db = dbFor('member1', claims);
+            await assertFails(getDoc(doc(db, 'analyses/TED_1/private/raw')));
+            await assertFails(setDoc(doc(db, 'analyses/TED_1/private/raw'), { extraction: {} }));
+        }
+    });
+
+    it('licznik budżetu: odczyt dla członka, zapis nigdy; inne dokumenty meta zamknięte', async () => {
+        await seed();
+        const db = dbFor('member1', { role: 'member' });
+        await assertSucceeds(getDoc(doc(db, 'meta/analysisBudget_2026-11-06')));
+        await assertFails(setDoc(doc(db, 'meta/analysisBudget_2026-11-06'), { count: 0 }));
+        await assertFails(getDoc(doc(db, 'meta/refreshLock')));
+        await assertFails(getDoc(doc(db, 'meta/analysisBudget_zly')));
+        await assertFails(getDoc(doc(env.unauthenticatedContext().firestore(), 'meta/analysisBudget_2026-11-06')));
+    });
+});

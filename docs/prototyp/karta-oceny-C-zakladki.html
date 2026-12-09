@@ -1,0 +1,256 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Karta oceny, kierunek C: Zakładki</title>
+<link rel="stylesheet" href="karta-oceny-base.css">
+<style>
+/* Kierunek C: okno krótkie i stałe. Werdykt wisi w nagłówku (widać go na każdej zakładce), treść podzielona na zakładki
+   w stylu paska zakładek aplikacji (akcent 3 px pod aktywną, licznik w tle akcentu), stopka z decyzją zawsze na dole. */
+.head { display: flex; align-items: flex-start; gap: 12px; padding: 16px 20px 0; }
+.head .main { flex: 1; min-width: 0; }
+.head .badges { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 8px; }
+.head h2 { margin: 0 0 4px; font-size: 18px; font-weight: 600; line-height: 1.4; text-wrap: balance; }
+.head .verdict { font-size: 15px; padding: 2px 10px; border-width: 1.5px; margin-left: auto; }
+
+.tabs { display: flex; gap: 4px; margin-top: 12px; padding: 0 12px; border-bottom: 1px solid var(--border-color); overflow-x: auto; scrollbar-width: none; }
+.tab { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 12px; border: 0; border-bottom: 3px solid transparent; margin-bottom: -1px; background: transparent; color: var(--text-secondary); font-size: 15px; font-weight: 500; cursor: pointer; white-space: nowrap; transition: color 0.15s, background-color 0.15s; }
+.tab:hover { color: var(--text-primary); background: var(--bg-secondary); }
+.tab[aria-selected="true"] { color: var(--accent); border-bottom-color: var(--button-primary); font-weight: 600; }
+.tab .count.warn { background: var(--warning-bg); color: var(--verdict-check); }
+
+.panel { padding: 20px; min-height: 340px; }
+.panel[hidden] { display: none; }
+.stack { display: grid; gap: 16px; }
+
+.reasons { display: grid; gap: 6px; }
+.reasons li { display: flex; gap: 8px; align-items: baseline; }
+.reasons li::before { content: ""; flex: none; width: 5px; height: 5px; margin-top: 7px; border-radius: 50%; background: var(--text-secondary); }
+dl.facts { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; margin: 0; }
+dl.facts dt { color: var(--text-secondary); }
+dl.facts dd { margin: 0; }
+a.link { display: inline-flex; gap: 6px; align-items: center; color: var(--accent); font-weight: 600; text-decoration: none; }
+a.link:hover { text-decoration: underline; text-underline-offset: 3px; }
+
+.rows > li { display: grid; grid-template-columns: 100px minmax(0, 1fr) auto; gap: 4px 14px; align-items: start; padding: 12px 0; border-top: 1px solid var(--border-color); }
+.rows > li:first-child { border-top: 0; padding-top: 0; }
+.rows .cat { padding-top: 2px; font-size: 12px; font-weight: 700; letter-spacing: 0.5px; }
+.rows .name small { color: var(--text-secondary); }
+.rows .q { margin-top: 4px; color: var(--text-secondary); font-size: 13px; font-style: italic; }
+.rows .q a { font-style: normal; }
+.rows .qty { text-align: right; font-weight: 600; }
+.rows .qty small { display: block; color: var(--text-secondary); font-size: 12px; font-weight: 400; }
+.rate { display: inline-flex; gap: 4px; margin-top: 6px; }
+.rate button { display: inline-grid; place-items: center; width: 36px; height: 36px; border: 1px solid var(--border-color); border-radius: var(--radius-control); background: var(--bg-primary); color: var(--text-secondary); cursor: pointer; transition: background-color 0.15s; }
+.rate button:hover { background: var(--bg-secondary); color: var(--text-primary); }
+.rate button[aria-pressed="true"] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); background: var(--accent-bg); color: var(--accent); }
+@media (pointer: coarse) { .rate button { width: 44px; height: 44px; } }
+
+.filelist li { display: grid; grid-template-columns: 20px 1fr auto; gap: 10px; align-items: center; min-height: 40px; border-top: 1px solid var(--border-color); }
+.filelist li:first-child { border-top: 0; }
+.filelist .ok svg { color: var(--st-entered); }
+.filelist .skip svg { color: var(--verdict-check); }
+.filelist .note { color: var(--text-secondary); font-size: 13px; }
+
+.warnlist { display: grid; gap: 8px; }
+.warnlist li { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border: 1px solid var(--warning-border); border-radius: var(--radius-control); background: var(--warning-bg); }
+.warnlist svg { margin-top: 1px; color: var(--verdict-check); }
+
+.missrow { display: grid; grid-template-columns: 160px 90px 1fr 40px; gap: 8px; }
+.form { display: grid; gap: 14px; max-width: 640px; }
+.form .lbl { display: block; margin-bottom: 6px; font-weight: 600; }
+
+.foot { display: grid; gap: 10px; padding: 12px 20px 16px; border-top: 1px solid var(--border-color); background: var(--bg-primary); }
+.foot .status { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.foot .actions { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; align-items: center; }
+.foot .actions div { display: flex; flex-wrap: wrap; gap: 8px; }
+
+@container (max-width: 640px) {
+    .head { padding: 12px 12px 0; flex-wrap: wrap; }
+    .head h2 { font-size: 16px; }
+    .head .verdict { order: 3; margin-left: 0; }
+    .tabs { padding: 0 4px; }
+    .panel, .foot { padding-left: 12px; padding-right: 12px; }
+    .rows > li { grid-template-columns: minmax(0, 1fr) auto; }
+    .rows .cat { grid-column: 1 / -1; padding: 0; }
+    .missrow { grid-template-columns: 1fr 80px 40px; }
+    .missrow .desc { grid-column: 1 / -1; order: 4; }
+    .foot .status .btn { flex: 1 1 calc(50% - 8px); }
+    .foot .actions .btn { flex: 1; }
+    dl.facts { grid-template-columns: 1fr; gap: 0; }
+    dl.facts dd { margin-bottom: 8px; }
+}
+</style>
+</head>
+<body>
+<div class="stage">
+    <div class="stage-tools">
+        <span class="name">C. Zakładki</span><span>werdykt w nagłówku, treść w zakładkach, decyzja w stałej stopce</span>
+        <span class="grow"></span>
+        <button class="btn small" id="toggle-width" aria-pressed="false"><svg class="i sm"><use href="#i-phone"/></svg>Wąski ekran</button>
+        <button class="btn small" id="toggle-theme" aria-pressed="false"><svg class="i sm"><use href="#i-moon"/></svg>Motyw</button>
+    </div>
+
+    <section class="dialog" role="dialog" aria-labelledby="t">
+        <header class="head">
+            <div class="main">
+                <div class="badges">
+                    <span class="badge src">eZamówienia</span>
+                    <span class="sys">Ocena systemu · 29.11.2026, 14:20</span>
+                </div>
+                <h2 id="t">Dostawa sprzętu komputerowego wraz z oprogramowaniem biurowym dla Urzędu Miasta</h2>
+                <p class="meta"><b>Urząd Miasta Przykładowo</b> · Kraków · 2026/BZP 00412345/01</p>
+            </div>
+            <span class="verdict enter" aria-label="Werdykt: wpisać">WPISAĆ</span>
+            <button class="btn icon ghost" aria-label="Zamknij"><svg class="i"><use href="#i-x"/></svg></button>
+        </header>
+
+        <div class="tabs" role="tablist" aria-label="Sekcje oceny">
+            <button class="tab" role="tab" id="tab-sum" aria-controls="p-sum" aria-selected="true">Podsumowanie</button>
+            <button class="tab" role="tab" id="tab-items" aria-controls="p-items" aria-selected="false" tabindex="-1">Pozycje <span class="count">3</span></button>
+            <button class="tab" role="tab" id="tab-files" aria-controls="p-files" aria-selected="false" tabindex="-1">Pliki <span class="count">6</span></button>
+            <button class="tab" role="tab" id="tab-warn" aria-controls="p-warn" aria-selected="false" tabindex="-1">Ostrzeżenia <span class="count warn">2</span></button>
+            <button class="tab" role="tab" id="tab-fb" aria-controls="p-fb" aria-selected="false" tabindex="-1">Ocena modelu</button>
+        </div>
+
+        <div class="panel" role="tabpanel" id="p-sum" aria-labelledby="tab-sum">
+            <div class="stack">
+                <div class="banner">
+                    <svg class="i" style="color: var(--verdict-check)"><use href="#i-alert"/></svg>
+                    <p>Dokumentacja zmieniła się po ocenie: <b>Zmiana SWZ.pdf</b>.</p>
+                    <button class="btn small"><svg class="i sm"><use href="#i-refresh"/></svg>Analizuj ponownie</button>
+                </div>
+                <section>
+                    <h3 class="sec" style="margin-bottom: 8px">Dlaczego „wpisać”</h3>
+                    <ul class="plain reasons"><li>LAPTOP: 40 szt. (próg 10)</li><li>MONITOR: 40 szt. (próg 20)</li></ul>
+                </section>
+                <dl class="facts">
+                    <dt>Rodzaj</dt><dd>przetarg nieograniczony</dd>
+                    <dt>Forma nabycia</dt><dd>zakup</dd>
+                    <dt>Dokumenty</dt><dd><a class="link" href="#">eZamówienia (6)<svg class="i sm"><use href="#i-ext"/></svg></a></dd>
+                    <dt>Zlecił</dt><dd>anna@example.com</dd>
+                </dl>
+                <p class="meta">Uwaga: jeden plik nie został przeczytany (zakładka „Ostrzeżenia”). Sprawdź, czy nie zawiera dodatkowego sprzętu.</p>
+            </div>
+        </div>
+
+        <div class="panel" role="tabpanel" id="p-items" aria-labelledby="tab-items" hidden>
+            <ul class="plain rows">
+                <li>
+                    <span class="cat">LAPTOP</span>
+                    <div class="name">Laptop 15,6" <small>· część 1 · pewność wysoka</small>
+                        <div class="q">„dostawa 40 szt. laptopów o parametrach określonych w OPZ” <a class="link" href="#">OPZ.pdf, s. 3<svg class="i sm"><use href="#i-ext"/></svg></a></div>
+                        <div class="rate" data-single role="group" aria-label="Ocena pozycji: laptop"><button aria-pressed="false" title="Dobrze" aria-label="Dobrze"><svg class="i sm"><use href="#i-check"/></svg></button><button aria-pressed="false" title="To nie ta pozycja" aria-label="To nie ta pozycja"><svg class="i sm"><use href="#i-x"/></svg></button><button aria-pressed="false" title="Zła ilość" aria-label="Zła ilość"><svg class="i sm"><use href="#i-hash"/></svg></button></div>
+                    </div>
+                    <span class="qty num">40 szt.<small>próg 10</small></span>
+                </li>
+                <li>
+                    <span class="cat">MONITOR</span>
+                    <div class="name">Monitor 24" <small>· część 1 · pewność wysoka</small>
+                        <div class="q">„monitor 24 cale, IPS, 40 szt.” <a class="link" href="#">Formularz cenowy.xlsx, „Część 1”<svg class="i sm"><use href="#i-ext"/></svg></a></div>
+                        <div class="rate" data-single role="group" aria-label="Ocena pozycji: monitor"><button aria-pressed="true" title="Dobrze" aria-label="Dobrze"><svg class="i sm"><use href="#i-check"/></svg></button><button aria-pressed="false" title="To nie ta pozycja" aria-label="To nie ta pozycja"><svg class="i sm"><use href="#i-x"/></svg></button><button aria-pressed="false" title="Zła ilość" aria-label="Zła ilość"><svg class="i sm"><use href="#i-hash"/></svg></button></div>
+                    </div>
+                    <span class="qty num">40 szt.<small>próg 20</small></span>
+                </li>
+                <li>
+                    <span class="cat">SERWER</span>
+                    <div class="name">Serwer rack 2U <small>· część 2 · prawo opcji · pewność średnia</small>
+                        <div class="q">„prawo opcji: zakup do 2 serwerów w terminie 12 miesięcy” <a class="link" href="#">OPZ.pdf, s. 7<svg class="i sm"><use href="#i-ext"/></svg></a></div>
+                        <div class="rate" data-single role="group" aria-label="Ocena pozycji: serwer"><button aria-pressed="false" title="Dobrze" aria-label="Dobrze"><svg class="i sm"><use href="#i-check"/></svg></button><button aria-pressed="false" title="To nie ta pozycja" aria-label="To nie ta pozycja"><svg class="i sm"><use href="#i-x"/></svg></button><button aria-pressed="false" title="Zła ilość" aria-label="Zła ilość"><svg class="i sm"><use href="#i-hash"/></svg></button></div>
+                    </div>
+                    <span class="qty num">2 szt.<small>próg 1</small></span>
+                </li>
+            </ul>
+        </div>
+
+        <div class="panel" role="tabpanel" id="p-files" aria-labelledby="tab-files" hidden>
+            <ul class="plain filelist">
+                <li class="ok"><svg class="i sm"><use href="#i-check"/></svg><span>SWZ.pdf</span><span class="note">przeczytany</span></li>
+                <li class="ok"><svg class="i sm"><use href="#i-check"/></svg><span>OPZ.pdf</span><span class="note">przeczytany</span></li>
+                <li class="ok"><svg class="i sm"><use href="#i-check"/></svg><span>Formularz cenowy.xlsx</span><span class="note">przeczytany</span></li>
+                <li class="ok"><svg class="i sm"><use href="#i-check"/></svg><span>Oświadczenie.pdf</span><span class="note">przeczytany, OCR</span></li>
+                <li class="skip"><svg class="i sm"><use href="#i-minus"/></svg><span>Projekt umowy.docx</span><span class="note">pominięty: umowa</span></li>
+                <li class="skip"><svg class="i sm"><use href="#i-alert"/></svg><span>Załącznik nr 5 – skan.pdf</span><span class="note">nieczytelny: OCR nieudany</span></li>
+            </ul>
+        </div>
+
+        <div class="panel" role="tabpanel" id="p-warn" aria-labelledby="tab-warn" hidden>
+            <ul class="plain warnlist">
+                <li><svg class="i sm"><use href="#i-alert"/></svg><span>Nie przeczytano: <b>Załącznik nr 5 – skan.pdf</b> (OCR nieudany). Pozycje z tego pliku nie weszły do oceny.</span></li>
+                <li><svg class="i sm"><use href="#i-alert"/></svg><span>Dokumentacja zmieniła się po ocenie: <b>Zmiana SWZ.pdf</b>. Uruchom analizę ponownie.</span></li>
+            </ul>
+        </div>
+
+        <div class="panel" role="tabpanel" id="p-fb" aria-labelledby="tab-fb" hidden>
+            <div class="form">
+                <div>
+                    <span class="lbl">Werdykt modelu</span>
+                    <div class="seg" data-single role="group" aria-label="Ocena werdyktu"><button aria-pressed="true">Trafny</button><button aria-pressed="false" title="Model za bardzo przepuścił">Za łagodny</button><button aria-pressed="false" title="Model za bardzo odrzucił">Za ostry</button></div>
+                    <p class="meta" style="margin-top: 6px">Pozycje oceniasz w zakładce „Pozycje”.</p>
+                </div>
+                <div>
+                    <span class="lbl">Czego model nie wykrył</span>
+                    <div class="missrow">
+                        <input class="field" placeholder="Kategoria" value="UPS" aria-label="Kategoria brakującej pozycji">
+                        <input class="field" type="number" placeholder="Ilość" value="3" aria-label="Ilość">
+                        <input class="field desc" placeholder="Gdzie w dokumentacji (opcjonalnie)" value="Załącznik nr 2, poz. 7" aria-label="Opis">
+                        <button class="btn icon" aria-label="Usuń"><svg class="i"><use href="#i-x"/></svg></button>
+                    </div>
+                    <button class="btn small" style="margin-top: 8px">+ Dodaj brakującą pozycję</button>
+                </div>
+                <div>
+                    <label class="lbl" for="note">Notatka</label>
+                    <textarea class="field" id="note" rows="3" placeholder="Co wykryto dobrze, a czego brakuje?"></textarea>
+                </div>
+                <div style="display: flex; align-items: center; gap: 12px; flex-wrap: wrap">
+                    <button class="btn primary">Zapisz ocenę</button>
+                    <span class="meta">Zapisana ocena z dziś, 14:41</span>
+                </div>
+            </div>
+        </div>
+
+        <footer class="foot">
+            <div class="status" role="group" aria-label="Status przetargu">
+                <span class="meta">Status:</span>
+                <button class="btn status-btn" style="--status-color: var(--st-enter)" aria-pressed="true"><span class="dot"></span><svg class="i sm"><use href="#i-pencil"/></svg>Do wpisania</button>
+                <button class="btn status-btn" style="--status-color: var(--st-entered)" aria-pressed="false"><span class="dot"></span><svg class="i sm"><use href="#i-check"/></svg>Wpisany</button>
+                <button class="btn status-btn" style="--status-color: var(--st-clarify)" aria-pressed="false"><span class="dot"></span><svg class="i sm"><use href="#i-help"/></svg>Do wyjaśnienia</button>
+                <button class="btn status-btn" style="--status-color: var(--st-not)" aria-pressed="false"><span class="dot"></span><svg class="i sm"><use href="#i-x"/></svg>Nie do wpisania</button>
+            </div>
+            <div class="actions">
+                <span class="meta">Ustawił Anna K. · dziś 14:32</span>
+                <div>
+                    <button class="btn"><svg class="i sm"><use href="#i-copy"/></svg>Kopiuj pozycje</button>
+                    <button class="btn"><svg class="i sm"><use href="#i-refresh"/></svg>Analizuj ponownie</button>
+                    <button class="btn">Zamknij</button>
+                </div>
+            </div>
+        </footer>
+    </section>
+</div>
+<script src="karta-oceny-base.js"></script>
+<script>
+// Zakładki: strzałki i Home/End przełączają, aktywna jest jedyną w kolejności Tab (wzorzec WAI-ARIA tabs)
+(function () {
+    var tabs = Array.prototype.slice.call(document.querySelectorAll('[role=tab]'));
+    function select(tab, focus) {
+        tabs.forEach(function (other) {
+            var on = other === tab;
+            other.setAttribute('aria-selected', String(on));
+            other.tabIndex = on ? 0 : -1;
+            document.getElementById(other.getAttribute('aria-controls')).hidden = !on;
+        });
+        if (focus) tab.focus();
+    }
+    tabs.forEach(function (tab, index) {
+        tab.addEventListener('click', function () { select(tab, false); });
+        tab.addEventListener('keydown', function (event) {
+            var target = { ArrowRight: tabs[(index + 1) % tabs.length], ArrowLeft: tabs[(index + tabs.length - 1) % tabs.length], Home: tabs[0], End: tabs[tabs.length - 1] }[event.key];
+            if (target) { event.preventDefault(); select(target, true); }
+        });
+    });
+})();
+</script>
+</body>
+</html>

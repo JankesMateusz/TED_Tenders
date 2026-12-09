@@ -8,6 +8,7 @@ import { extractCpvCodes, mapEzamowieniaNotice } from '../functions/lib/tenders/
 import { IT_CPV_CODES_8, isItTender } from '../functions/lib/tenders/itCpvCodes.js';
 import { buildInitialSnapshot, buildSnapshot, statusChanged, MAX_STATUS_HISTORY } from '../functions/lib/labels/labelSnapshot.js';
 import { tenderId } from '../functions/lib/tenders/model.js';
+import { scheduledRefreshTarget } from '../functions/lib/tenders/schedule.js';
 import { classifySector } from '../functions/lib/tenders/sector.js';
 import { mapTedNotice } from '../functions/lib/tenders/ted.js';
 
@@ -124,6 +125,14 @@ describe('mapTedNotice', () => {
         assert.equal(url(['javascript:alert(1)']), null);
         assert.equal(url([]), null);
         assert.equal(url(undefined), null);
+    });
+
+    it('bez adresu dokumentacji używa adresu składania ofert (np. strona postępowania na eZamówieniach)', () => {
+        const submit = 'https://ezamowienia.gov.pl/mp-client/search/list/ocds-148610-3b90c696-decd-4231-8eb5-530f52cf2219';
+        const url = (docs, sub) => mapTedNotice({ ...raw, 'document-url-lot': docs, 'submission-url-lot': sub }, '2026-10-28').documentsUrl;
+        assert.equal(url(undefined, [submit]), submit);
+        assert.equal(url(['https://platformazakupowa.pl/pn/x'], [submit]), 'https://platformazakupowa.pl/pn/x');
+        assert.equal(url(undefined, undefined), null);
     });
 
     it('adres dokumentacji bez https:// (np. AGH: "www.dzp.agh.edu.pl") dostaje schemat', () => {
@@ -272,7 +281,7 @@ describe('mapBazaNotice (Baza Konkurencyjności)', () => {
     it('lista kodów IT dla wyszukiwarki zgadza się z IT_CPV_CODES z aplikacji', () => {
         const frontendSource = readFileSync(new URL('../src/utils/cpvCodes.ts', import.meta.url), 'utf8');
         const frontendCodes = [...frontendSource.matchAll(/^\s+"(\d{8})":/gm)].map((match) => match[1]);
-        assert.equal(frontendCodes.length, 119);
+        assert.equal(frontendCodes.length, 120);
         assert.deepEqual([...IT_CPV_CODES_8].sort(), frontendCodes.sort());
     });
 
@@ -406,5 +415,33 @@ describe('labelSnapshot', () => {
     it('migawka startowa tylko dla przetargów ze statusem', () => {
         assert.equal(buildInitialSnapshot('E_x', tender()), null);
         assert.equal(buildInitialSnapshot('E_x', withStatus('entered', 1)).status, 'entered');
+    });
+});
+
+describe('scheduledRefreshTarget (który dzień odświeża harmonogram)', () => {
+    it('w ciągu dnia odświeża dzisiejszy dzień', () => {
+        // 09:30 czasu warszawskiego (zima)
+        assert.deepEqual(scheduledRefreshTarget(new Date('2026-11-12T08:30:00Z')), { day: '2026-11-12', finalizing: false });
+        // 23:50: ostatni przebieg dnia nadal dotyczy bieżącego dnia
+        assert.deepEqual(scheduledRefreshTarget(new Date('2026-11-12T22:50:00Z')), { day: '2026-11-12', finalizing: false });
+    });
+
+    it('w godzinie po polskiej północy domyka poprzedni dzień (czas zimowy)', () => {
+        // 00:05 czasu warszawskiego 12.11 to jeszcze 11.11 w UTC
+        assert.deepEqual(scheduledRefreshTarget(new Date('2026-11-11T23:05:00Z')), { day: '2026-11-11', finalizing: true });
+        assert.deepEqual(scheduledRefreshTarget(new Date('2026-11-11T23:50:00Z')), { day: '2026-11-11', finalizing: true });
+    });
+
+    it('w godzinie po polskiej północy domyka poprzedni dzień (czas letni)', () => {
+        assert.deepEqual(scheduledRefreshTarget(new Date('2026-07-01T22:10:00Z')), { day: '2026-07-01', finalizing: true });
+    });
+
+    it('domyka też ostatni dzień miesiąca i roku', () => {
+        assert.deepEqual(scheduledRefreshTarget(new Date('2026-12-31T23:10:00Z')), { day: '2026-12-31', finalizing: true });
+        assert.deepEqual(scheduledRefreshTarget(new Date('2026-02-28T23:10:00Z')), { day: '2026-02-28', finalizing: true });
+    });
+
+    it('godzina 1:00 i późniejsze nie domykają dnia', () => {
+        assert.deepEqual(scheduledRefreshTarget(new Date('2026-11-12T00:00:00Z')), { day: '2026-11-12', finalizing: false });
     });
 });

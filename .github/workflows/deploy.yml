@@ -1,0 +1,70 @@
+name: Deploy
+
+# develop -> środowisko "test" (projekt testowy), main -> środowisko "production".
+# Sekrety są zdefiniowane osobno w GitHub Environments (Settings -> Environments),
+# pod tymi samymi nazwami w obu środowiskach.
+on:
+  push:
+    branches:
+      - develop
+      - main
+
+# Jedno wdrożenie naraz na środowisko; nowsze czeka, a nie przerywa trwającego.
+concurrency:
+  group: deploy-${{ github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  tests:
+    uses: ./.github/workflows/tests.yml
+
+  deploy:
+    needs: tests
+    runs-on: ubuntu-latest
+    environment: ${{ github.ref_name == 'main' && 'production' || 'test' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: |
+          npm ci
+          npm --prefix functions ci
+
+      # Publiczna konfiguracja webowa Firebase wbudowywana w aplikację podczas budowania.
+      - name: Build
+        run: npm run build
+        env:
+          REACT_APP_FIREBASE_API_KEY: ${{ secrets.REACT_APP_FIREBASE_API_KEY }}
+          REACT_APP_FIREBASE_AUTH_DOMAIN: ${{ secrets.REACT_APP_FIREBASE_AUTH_DOMAIN }}
+          REACT_APP_FIREBASE_PROJECT_ID: ${{ secrets.REACT_APP_FIREBASE_PROJECT_ID }}
+          REACT_APP_FIREBASE_STORAGE_BUCKET: ${{ secrets.REACT_APP_FIREBASE_STORAGE_BUCKET }}
+          REACT_APP_FIREBASE_MESSAGING_SENDER_ID: ${{ secrets.REACT_APP_FIREBASE_MESSAGING_SENDER_ID }}
+          REACT_APP_FIREBASE_APP_ID: ${{ secrets.REACT_APP_FIREBASE_APP_ID }}
+          # Moduł Zamówienia (POC) jest widoczny tylko w środowisku testowym; produkcja zostaje bez menu modułów.
+          REACT_APP_ENABLE_ORDERS: ${{ github.ref_name == 'develop' && 'true' || 'false' }}
+          # Podsumowanie od ostatniej wizyty (baner i plakietki Nowy) jest włączone w obu środowiskach.
+          REACT_APP_ENABLE_NOTIFICATIONS: 'true'
+          # Przycisk „Analizuj” tylko na teście; na produkcji analiza jest wyłączona (functions/.env.tendersted).
+          REACT_APP_ANALYSIS_ENABLED: ${{ github.ref_name == 'develop' && 'true' || 'false' }}
+
+      # Funkcje Zamówień (wymagają sekretu ORDERS_DATABASE_URL) wdrażamy tylko na środowisko testowe.
+      # Włącza je plik functions/orders.enabled (zmienna środowiskowa nie dociera do wykrywania funkcji w Firebase CLI).
+      - name: Enable orders functions (test only)
+        if: github.ref_name == 'develop'
+        run: touch functions/orders.enabled
+
+      # Jawny --project, żeby wdrożenie zawsze trafiało w projekt przypisany do środowiska.
+      - name: Deploy hosting, functions, Firestore and Storage rules/indexes
+        run: |
+          printf '%s' "$FIREBASE_SERVICE_ACCOUNT" > "$RUNNER_TEMP/sa.json"
+          export GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/sa.json"
+          npx firebase deploy --only hosting,functions,firestore,storage --project "$FIREBASE_PROJECT_ID" --non-interactive
+          rm -f "$RUNNER_TEMP/sa.json"
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          FIREBASE_PROJECT_ID: ${{ secrets.REACT_APP_FIREBASE_PROJECT_ID }}
