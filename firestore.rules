@@ -149,6 +149,30 @@ service cloud.firestore {
     }
 
     // Pozostałe kolekcje (m.in. blokada odświeżania `meta`) są zamknięte.
+    // Własne kody CPV użytkownika: różnice względem zbioru domyślnego (węzły CPV, 2-8 cyfr bez końcowych zer).
+    // Każdy zalogowany (poza gościem anonimowym) czyta i zapisuje tylko własny dokument.
+    function isNotAnonymous() {
+      return request.auth != null && request.auth.token.firebase.sign_in_provider != 'anonymous';
+    }
+
+    function isCpvNodeList(list) {
+      return list is list && list.size() <= 500
+        && (list.size() == 0 || list.join('').size() > 0)
+        && list.join('').matches('^[0-9]*$')
+        && list.join(',').matches('^([0-9]{2,8}(,[0-9]{2,8})*)?$');
+    }
+
+    match /userCpv/{uid} {
+      allow read: if isNotAnonymous() && request.auth.uid == uid;
+      allow create, update: if isNotAnonymous() && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['added', 'removed', 'updatedAt'])
+        && request.resource.data.keys().hasAll(['added', 'removed', 'updatedAt'])
+        && isCpvNodeList(request.resource.data.added)
+        && isCpvNodeList(request.resource.data.removed)
+        && request.resource.data.updatedAt == request.time;
+      allow delete: if false;
+    }
+
     match /{document=**} {
       allow read, write: if false;
     }

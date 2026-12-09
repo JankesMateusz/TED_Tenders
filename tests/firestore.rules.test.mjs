@@ -497,3 +497,55 @@ describe('labelSnapshots', () => {
         }
     });
 });
+
+describe('userCpv (własne kody CPV)', () => {
+    const member = (uid = 'member1') => dbFor(uid, { role: 'member' });
+    const anonymous = () => dbFor('anon1', { firebase: { sign_in_provider: 'anonymous' } });
+    const valid = () => ({ added: ['45', '30213'], removed: ['3021'], updatedAt: serverTimestamp() });
+
+    it('właściciel zapisuje i czyta własne preferencje', async () => {
+        await assertSucceeds(setDoc(doc(member(), 'userCpv/member1'), valid()));
+        await assertSucceeds(getDoc(doc(member(), 'userCpv/member1')));
+    });
+
+    it('puste listy są poprawne', async () => {
+        await assertSucceeds(setDoc(doc(member(), 'userCpv/member1'), { added: [], removed: [], updatedAt: serverTimestamp() }));
+    });
+
+    it('nie czyta ani nie zapisuje cudzych preferencji', async () => {
+        await assertFails(setDoc(doc(member(), 'userCpv/member2'), valid()));
+        await assertFails(getDoc(doc(member(), 'userCpv/member2')));
+    });
+
+    it('nawet admin nie zapisuje cudzych preferencji', async () => {
+        await assertFails(setDoc(doc(dbFor('admin1', { role: 'admin' }), 'userCpv/member1'), valid()));
+    });
+
+    it('niezalogowany i gość anonimowy nie mają dostępu', async () => {
+        await assertFails(setDoc(doc(env.unauthenticatedContext().firestore(), 'userCpv/member1'), valid()));
+        await assertFails(setDoc(doc(anonymous(), 'userCpv/anon1'), valid()));
+        await assertFails(getDoc(doc(anonymous(), 'userCpv/anon1')));
+    });
+
+    it('odrzuca złe formaty węzłów', async () => {
+        for (const bad of [['4'], ['123456789'], ['45a'], ['45,30'], ['']]) {
+            await assertFails(setDoc(doc(member(), 'userCpv/member1'), { ...valid(), added: bad }));
+        }
+    });
+
+    it('odrzuca zbyt długą listę', async () => {
+        const many = Array.from({ length: 501 }, (_, index) => String(10000 + index));
+        await assertFails(setDoc(doc(member(), 'userCpv/member1'), { ...valid(), removed: many }));
+    });
+
+    it('odrzuca dodatkowe pola, brak pól i czas klienta', async () => {
+        await assertFails(setDoc(doc(member(), 'userCpv/member1'), { ...valid(), extra: 1 }));
+        await assertFails(setDoc(doc(member(), 'userCpv/member1'), { added: [], updatedAt: serverTimestamp() }));
+        await assertFails(setDoc(doc(member(), 'userCpv/member1'), { ...valid(), updatedAt: Timestamp.fromMillis(1) }));
+    });
+
+    it('nie usuwa dokumentu', async () => {
+        await assertSucceeds(setDoc(doc(member(), 'userCpv/member1'), valid()));
+        await assertFails(deleteDoc(doc(member(), 'userCpv/member1')));
+    });
+});
