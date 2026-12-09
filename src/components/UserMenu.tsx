@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { useOnlineUsers, useReportPresence } from '../hooks/usePresence';
 import AdminPanel from './AdminPanel';
+import UserPanel from './UserPanel';
 import LoginScreen from './LoginScreen';
 import styles from './Header.module.css';
 
@@ -10,6 +11,7 @@ const UserMenu: React.FC = () => {
     const { user, role, logout } = useAuth();
     const [isAdminPanelOpen, setIsAdminPanelOpen] = useState(false);
     const [isLoginOpen, setIsLoginOpen] = useState(false);
+    const [isUserPanelOpen, setIsUserPanelOpen] = useState(false);
     const isGuest = !user || user.isAnonymous;
     const isAdmin = role === 'admin';
 
@@ -32,6 +34,11 @@ const UserMenu: React.FC = () => {
                     {online.length} online
                 </button>
             )}
+            {!isGuest && (
+                <button className={styles.button} type="button" onClick={() => setIsUserPanelOpen(true)}>
+                    Panel
+                </button>
+            )}
             {isGuest ? (
                 <button className={styles.button} type="button" onClick={() => setIsLoginOpen(true)}>
                     Zaloguj się
@@ -42,6 +49,7 @@ const UserMenu: React.FC = () => {
                 </button>
             )}
             {isAdminPanelOpen && <AdminPanel online={online} onClose={() => setIsAdminPanelOpen(false)} />}
+            {isUserPanelOpen && !isGuest && <UserPanel onClose={() => setIsUserPanelOpen(false)} />}
             {isLoginOpen && isGuest && <LoginScreen onClose={() => setIsLoginOpen(false)} />}
         </div>
     );

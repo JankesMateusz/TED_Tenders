@@ -34,9 +34,11 @@ export const useStatisticsData = ({ isStatisticsTab, startDay, endDay, todayDay,
     // Statystyki opisują ocenę przetargów, więc ignorują filtr statusu: domyślny widok "Nieoznaczone" zostawiłby
     // w nich same nieoznaczone i wyzerował pozostałe statusy.
     const applyStatisticsFilters = useCallback((list: Tender[]) => filterTenders(list, filterOptions, 'status'), [filterOptions]);
+    const { matchesCpv } = filterOptions;
+    const calculateStatisticsFor = useCallback((list: Tender[]) => calculateStatistics(list, matchesCpv), [matchesCpv]);
     const statistics = useMemo(
-        () => calculateStatistics(applyStatisticsFilters(rangeTenders)),
-        [applyStatisticsFilters, rangeTenders]
+        () => calculateStatisticsFor(applyStatisticsFilters(rangeTenders)),
+        [calculateStatisticsFor, applyStatisticsFilters, rangeTenders]
     );
 
     // Porównanie z poprzednim okresem
@@ -49,8 +51,8 @@ export const useStatisticsData = ({ isStatisticsTab, startDay, endDay, todayDay,
         refreshDayWithRetry
     );
     const previousStatistics = useMemo(
-        () => calculateStatistics(applyStatisticsFilters(previousPeriod.tenders)),
-        [applyStatisticsFilters, previousPeriod.tenders]
+        () => calculateStatisticsFor(applyStatisticsFilters(previousPeriod.tenders)),
+        [calculateStatisticsFor, applyStatisticsFilters, previousPeriod.tenders]
     );
 
     // Wykres godzinowy: dropdown ma dni z całej bazy (według dziennika odświeżeń), a nie tylko z wybranego
@@ -80,10 +82,10 @@ export const useStatisticsData = ({ isStatisticsTab, startDay, endDay, todayDay,
     const isExtraDayLoaded = hourlyExtraDay !== null && extraDay.loadedDay === hourlyExtraDay;
     const hourlyDistribution = useMemo(() => {
         const extra = isExtraDayLoaded
-            ? calculateStatistics(applyStatisticsFilters(extraDay.tenders)).ezamowieniaHourlyDistribution
+            ? calculateStatisticsFor(applyStatisticsFilters(extraDay.tenders)).ezamowieniaHourlyDistribution
             : {};
         return { ...extra, ...statistics.ezamowieniaHourlyDistribution };
-    }, [isExtraDayLoaded, extraDay.tenders, applyStatisticsFilters, statistics.ezamowieniaHourlyDistribution]);
+    }, [isExtraDayLoaded, extraDay.tenders, calculateStatisticsFor, applyStatisticsFilters, statistics.ezamowieniaHourlyDistribution]);
     const hourlyDays = useMemo(() => {
         const days = new Set([...Object.keys(statistics.ezamowieniaHourlyDistribution), ...refreshedDays.map(dayToDisplayDate)]);
         return Array.from(days).sort((a, b) => parseDate(b).getTime() - parseDate(a).getTime());

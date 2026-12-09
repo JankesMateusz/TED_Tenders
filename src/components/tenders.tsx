@@ -1,5 +1,5 @@
 import React, { useEffect, useState, useMemo, useCallback } from "react";
-import { isItRelatedCpv } from "../utils/cpvFilter";
+import { useCpvPreferences } from "../context/CpvPreferencesContext";
 import { useUserPreferences } from "../context/UserPreferencesContext";
 import { useAuth } from "../context/AuthContext";
 import { TenderSource } from "../types/TenderSource";
@@ -37,6 +37,7 @@ const Tenders: React.FC = () => {
     // Gość (konto anonimowe) tylko przegląda: nie widzi statusów, etykiet, komentarzy ani zapisanych
     const isGuest = !user || user.isAnonymous;
     const { favorites, toggleFavorite, toggleStatus, wasChangedByMe, actionError } = useUserPreferences();
+    const { matchesCpv } = useCpvPreferences();
     const [activeTab, setActiveTab] = useState<'tenders' | 'saved' | 'statistics'>('tenders');
 
     // Po wylogowaniu zakładka "Zapisane" znika, więc nie można na niej zostać
@@ -122,7 +123,7 @@ const Tenders: React.FC = () => {
 
     const getDisplayedCpvCodes = (tender: Tender): string[] => {
         const cpvCodes = isFiltered
-            ? tender.cpvCodes.filter((cpv: string) => isItRelatedCpv(cpv))
+            ? tender.cpvCodes.filter((cpv: string) => matchesCpv(cpv))
             : tender.cpvCodes;
         return Array.from(new Set(cpvCodes));
     };

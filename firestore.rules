@@ -189,6 +189,28 @@ service cloud.firestore {
     }
 
     // Pozostałe kolekcje (m.in. blokada odświeżania `meta`) są zamknięte.
+    // Wspólna lista kodów CPV zespołu: różnice względem zbioru domyślnego (węzły CPV, 2-8 cyfr bez końcowych zer).
+    // Czyta każdy zalogowany (także gość, żeby widzieć ten sam filtr), zapisuje tylko administrator.
+    function isCpvNodeList(list) {
+      return list is list && list.size() <= 500
+        && (list.size() == 0 || list.join('').size() > 0)
+        && list.join('').matches('^[0-9]*$')
+        && list.join(',').matches('^([0-9]{2,8}(,[0-9]{2,8})*)?$');
+    }
+
+    match /settings/cpv {
+      allow read: if request.auth != null;
+      allow create, update: if isAdmin()
+        && request.resource.data.keys().hasOnly(['added', 'removed', 'updatedAt', 'updatedBy', 'updatedByEmail'])
+        && request.resource.data.keys().hasAll(['added', 'removed', 'updatedAt', 'updatedBy', 'updatedByEmail'])
+        && isCpvNodeList(request.resource.data.added)
+        && isCpvNodeList(request.resource.data.removed)
+        && request.resource.data.updatedBy == request.auth.uid
+        && request.resource.data.updatedByEmail == request.auth.token.get('email', '')
+        && request.resource.data.updatedAt == request.time;
+      allow delete: if false;
+    }
+
     match /{document=**} {
       allow read, write: if false;
     }

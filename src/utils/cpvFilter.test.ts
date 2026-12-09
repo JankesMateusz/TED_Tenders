@@ -34,7 +34,14 @@ describe('getCpvName', () => {
         expect(getCpvName('48820000')).toBe('Serwery');
     });
 
-    it('dla nieznanego kodu zwraca ten kod', () => {
+});
+
+describe('getCpvName z pełnym słownikiem', () => {
+    it('kod spoza listy IT dostaje nazwę po wczytaniu słownika, kod nieznany zostaje kodem', async () => {
         expect(getCpvName('45000000-7')).toBe('45000000-7');
+        await new Promise((resolve) => setTimeout(resolve, 200));
+        expect(getCpvName('45000000-7')).toBe('Roboty budowlane');
+        expect(getCpvName('48820000')).toBe('Serwery');
+        expect(getCpvName('99999999')).toBe('99999999');
     });
 });

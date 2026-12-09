@@ -34,8 +34,15 @@ export const getCpvCategory = (code: string): CpvCategoryKey => {
 };
 
 /** Kategorie, do których należą kody IT przetargu; kilka kodów z jednej kategorii liczy się raz. */
-export const getTenderCpvCategories = (cpvCodes: string[]): CpvCategoryKey[] =>
-    Array.from(new Set(cpvCodes.filter(isItRelatedCpv).map(getCpvCategory)));
+export const getTenderCpvCategories = (
+    cpvCodes: string[],
+    matchesCpv: (code: string) => boolean = isItRelatedCpv
+): CpvCategoryKey[] =>
+    Array.from(new Set(cpvCodes.filter(matchesCpv).map(getCpvCategory)));
 
-export const tenderHasCpvCategory = (cpvCodes: string[], category: CpvCategoryKey): boolean =>
-    cpvCodes.some((code) => isItRelatedCpv(code) && getCpvCategory(code) === category);
+export const tenderHasCpvCategory = (
+    cpvCodes: string[],
+    category: CpvCategoryKey,
+    matchesCpv: (code: string) => boolean = isItRelatedCpv
+): boolean =>
+    cpvCodes.some((code) => matchesCpv(code) && getCpvCategory(code) === category);

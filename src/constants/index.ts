@@ -32,7 +32,7 @@ export const MESSAGES = {
     EMPTY_NO_DATA: "Brak ogłoszeń dla wybranej daty.",
     EMPTY_QUEUE: "Kolejka jest pusta: wszystkie pasujące ogłoszenia mają już status.",
     EMPTY_FILTERED: "Żadne ogłoszenie nie pasuje do wybranych filtrów ani frazy.",
-    EMPTY_NO_IT: "W wybranym okresie nie ma ogłoszeń z kodami CPV z branży IT.",
+    EMPTY_NO_IT: "W wybranym okresie nie ma ogłoszeń z wybranymi kodami CPV.",
     EMPTY_OTHER: "Brak ogłoszeń do pokazania. Ogłoszenia z gwiazdką są w zakładce „Zapisane”, a ukryci zamawiający są pominięci.",
     QUEUE_CHIP: "Tylko nieocenione",
     QUEUE_CHIP_TITLE: "Domyślny widok: ogłoszenia, których nikt jeszcze nie ocenił",

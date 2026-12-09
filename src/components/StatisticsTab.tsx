@@ -1,6 +1,6 @@
 import React from 'react';
 import { Statistics } from '../utils/calculateStatistics';
-import { getCpvName } from '../utils/cpvMapping';
+import { getCpvName, useCpvNamesVersion } from '../utils/cpvMapping';
 import { CpvCategoryKey } from '../utils/cpvCategories';
 import { MIN_REPEAT_COUNT } from '../utils/repeatOptions';
 import { RankedList } from './statistics/RankedList';
@@ -35,6 +35,7 @@ export const StatisticsTab: React.FC<StatisticsTabProps> = ({
     hourly,
     trend
 }) => {
+    useCpvNamesVersion();
     const reviewedTotal = statistics.byReviewer.reduce((sum, item) => sum + item.count, 0);
 
     return (
