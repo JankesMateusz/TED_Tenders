@@ -69,6 +69,10 @@ body[data-theme="dark"] {
     --button-primary-hover: #1a4fbc;
     --cpv-bg: var(--raised);
     --cpv-bg-hover: #e1e6f1;
+    /* Werdykty analizy: inne niż kolory statusów; ODPUŚCIĆ szare, bo to najbardziej ryzykowna podpowiedź (D7) */
+    --verdict-enter: #1a4fbc;
+    --verdict-check: #a85200;
+    --verdict-skip: #576078;
 }
 
 :root[data-theme="dark"] {
@@ -94,6 +98,9 @@ body[data-theme="dark"] {
     --button-primary-hover: #2559b5;
     --cpv-bg: var(--raised);
     --cpv-bg-hover: #2a3349;
+    --verdict-enter: #8fb8ff;
+    --verdict-check: #f5a65b;
+    --verdict-skip: #9aa4ba;
 }
 
 /* Theme transition */

@@ -1,0 +1,152 @@
+/* Wspólna baza szkiców karty oceny przetargu (docs/prototyp/karta-oceny-*.html).
+   Tokeny mają te same nazwy i wartości co src/styles/theme.css, więc po wyborze kierunku przenoszą się 1:1.
+   Układ reaguje na szerokość okna (container query), żeby dało się podejrzeć wąski ekran przyciskiem w szkicu;
+   w aplikacji ten sam układ idzie na media queries z progami 1024 / 768 / 480 px. */
+
+body[data-theme="light"] {
+    --page: #f4f6fb;
+    --bg-primary: #ffffff;
+    --bg-secondary: #eef1f8;
+    --raised-hover: #e1e6f1;
+    --text-primary: #18202f;
+    --text-secondary: #576078;
+    --border-color: #d8dfec;
+    --accent: #1f5fe0;
+    --accent-bg: rgba(31, 95, 224, 0.12);
+    --accent-border: rgba(31, 95, 224, 0.3);
+    --button-primary: #1f5fe0;
+    --button-primary-hover: #1a4fbc;
+    --verdict-enter: #1a4fbc;
+    --verdict-check: #a85200;
+    --verdict-skip: #576078;
+    --warning-bg: rgba(243, 156, 18, 0.12);
+    --warning-border: rgba(243, 156, 18, 0.4);
+    --pop-shadow: 0 12px 32px rgba(24, 32, 47, 0.16);
+    --scrim: rgba(10, 14, 24, 0.55);
+}
+
+body[data-theme="dark"] {
+    --page: #0e131d;
+    --bg-primary: #161c2a;
+    --bg-secondary: #1d2435;
+    --raised-hover: #2a3349;
+    --text-primary: #e7ebf3;
+    --text-secondary: #9aa4ba;
+    --border-color: #2a3349;
+    --accent: #6aa5ff;
+    --accent-bg: rgba(106, 165, 255, 0.14);
+    --accent-border: rgba(106, 165, 255, 0.35);
+    --button-primary: #2f6fdb;
+    --button-primary-hover: #2559b5;
+    --verdict-enter: #8fb8ff;
+    --verdict-check: #f5a65b;
+    --verdict-skip: #9aa4ba;
+    --warning-bg: rgba(243, 156, 18, 0.12);
+    --warning-border: rgba(243, 156, 18, 0.4);
+    --pop-shadow: 0 12px 32px rgba(0, 0, 0, 0.5);
+    --scrim: rgba(10, 14, 24, 0.55);
+}
+
+body {
+    --st-enter: #3498db;
+    --st-entered: #2ecc71;
+    --st-clarify: #f39c12;
+    --st-not: #e74c3c;
+    --series-ezam: #3498db;
+    --radius-card: 12px;
+    --radius-control: 9px;
+    margin: 0;
+    background: var(--page);
+    color: var(--text-primary);
+    font: 14px/1.45 -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', sans-serif;
+    caret-color: var(--accent);
+    scrollbar-color: var(--border-color) transparent;
+}
+
+::selection { background: var(--accent-bg); color: var(--text-primary); }
+* { box-sizing: border-box; }
+button, input, textarea { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--button-primary); outline-offset: 2px; }
+.num { font-variant-numeric: tabular-nums; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+svg.i { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+svg.i.sm { width: 16px; height: 16px; }
+
+/* --- Scena szkicu (poza kartą) --- */
+.stage { max-width: 1040px; margin: 0 auto; padding: 16px 16px 48px; }
+.stage-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 12px; color: var(--text-secondary); font-size: 13px; }
+.stage-tools .grow { flex: 1; }
+.stage-tools .name { color: var(--text-primary); font-weight: 600; }
+
+/* --- Okno --- */
+.dialog {
+    container-type: inline-size;
+    width: 100%;
+    margin: 0 auto;
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-card);
+    background: var(--bg-primary);
+    box-shadow: var(--pop-shadow);
+    overflow: hidden;
+}
+.dialog.narrow { max-width: 390px; }
+
+/* --- Kontrolki (DESIGN.md: 40 px, promień 9 px, ciągła linia = element klikalny / decyzja człowieka) --- */
+.btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+    min-height: 40px; padding: 0 12px;
+    border: 1px solid var(--border-color); border-radius: var(--radius-control);
+    background: var(--bg-primary); color: var(--text-primary);
+    cursor: pointer; white-space: nowrap; transition: background-color 0.15s;
+}
+.btn:hover { background: var(--bg-secondary); }
+.btn.primary { background: var(--button-primary); border-color: var(--button-primary); color: #fff; font-weight: 500; }
+.btn.primary:hover { background: var(--button-primary-hover); }
+.btn.icon { width: 40px; padding: 0; }
+.btn.ghost { border-color: transparent; background: transparent; color: var(--text-secondary); }
+.btn.ghost:hover { background: var(--bg-secondary); color: var(--text-primary); }
+.btn.small { min-height: 36px; padding: 0 10px; font-size: 13px; }
+@media (pointer: coarse) { .btn.small { min-height: 44px; } }
+
+/* Przycisk statusu: ciągła ramka w kolorze statusu = decyzja człowieka; kształt ikony niesie stan także bez koloru */
+.status-btn { gap: 8px; }
+.status-btn .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--status-color); }
+.status-btn[aria-pressed="true"] { border-color: var(--status-color); box-shadow: inset 0 0 0 1px var(--status-color); }
+.status-btn svg { color: var(--status-color); }
+
+/* Plakietki */
+.badge { display: inline-flex; align-items: center; padding: 3px 10px; border-radius: 12px; font-size: 12px; font-weight: 700; letter-spacing: 0.5px; text-transform: uppercase; }
+.badge.src { color: var(--series-ezam); background: color-mix(in srgb, var(--series-ezam) 14%, transparent); }
+.sys { display: inline-flex; align-items: center; gap: 6px; padding: 2px 8px; border: 1px dashed var(--border-color); border-radius: 4px; color: var(--text-secondary); font-size: 12px; }
+.sys.warn { background: var(--warning-bg); border-color: var(--warning-border); }
+.count { display: inline-block; min-width: 20px; padding: 0 6px; border-radius: 20px; background: var(--accent-bg); color: var(--accent); font-size: 12px; font-weight: 600; text-align: center; }
+
+.meta { color: var(--text-secondary); font-size: 13px; line-height: 1.4; margin: 0; }
+.meta b { color: var(--text-primary); font-weight: 500; }
+
+/* Werdykt = informacja od systemu: linia przerywana, kolor z tokenów werdyktu, słowo (nie sam kolor) niesie znaczenie */
+.verdict { display: inline-block; padding: 4px 14px; border: 2px dashed currentColor; border-radius: 9px; font-size: 22px; font-weight: 700; letter-spacing: -0.01em; line-height: 1.3; }
+.verdict.enter { color: var(--verdict-enter); }
+.verdict.check { color: var(--verdict-check); }
+.verdict.skip { color: var(--verdict-skip); }
+
+.banner { display: flex; align-items: center; gap: 10px; padding: 8px 12px; border: 1px solid var(--warning-border); border-radius: var(--radius-control); background: var(--warning-bg); }
+.banner p { margin: 0; flex: 1; }
+
+h3.sec { margin: 0; font-size: 14px; font-weight: 600; display: flex; align-items: center; gap: 8px; }
+ul.plain { list-style: none; margin: 0; padding: 0; }
+
+/* Ocena człowieka: segmenty (ciągła linia) */
+.seg { display: inline-flex; flex-wrap: wrap; gap: 6px; }
+.seg button { min-height: 36px; padding: 0 12px; border: 1px solid var(--border-color); border-radius: var(--radius-control); background: var(--bg-primary); cursor: pointer; font-size: 13px; transition: background-color 0.15s; }
+.seg button:hover { background: var(--bg-secondary); }
+.seg button[aria-pressed="true"] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); background: var(--accent-bg); color: var(--accent); font-weight: 600; }
+@media (pointer: coarse) { .seg button { min-height: 44px; } }
+
+textarea.field { width: 100%; padding: 8px 10px; border: 1px solid var(--border-color); border-radius: var(--radius-control); background: var(--bg-secondary); resize: vertical; }
+textarea.field:focus, input.field:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-bg); }
+input.field { min-height: 40px; padding: 0 10px; border: 1px solid var(--border-color); border-radius: var(--radius-control); background: var(--bg-secondary); }
+
+body:not(.ready) * { transition: none !important; }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }

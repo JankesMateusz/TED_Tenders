@@ -2,6 +2,7 @@ import React from 'react';
 import { ThemeProvider } from './context/ThemeContext';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { UserPreferencesProvider } from './context/UserPreferencesContext';
+import { CpvPreferencesProvider } from "./context/CpvPreferencesContext";
 import { NoticeProvider } from './context/NoticeContext';
 import Tenders from './components/tenders';
 import OrdersModule from './features/orders/OrdersModule';
@@ -33,11 +34,13 @@ const AuthGate: React.FC = () => {
   return (
     <NoticeProvider>
       <UserPreferencesProvider>
+        <CpvPreferencesProvider>
         <AwaySummaryProvider>
           <ModuleSwitch />
           <ScrollToTopButton />
           <AwaySummary />
         </AwaySummaryProvider>
+        </CpvPreferencesProvider>
       </UserPreferencesProvider>
     </NoticeProvider>
   );

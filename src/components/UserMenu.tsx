@@ -1,15 +1,15 @@
 import React, { useState } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { useOnlineUsers, useReportPresence } from '../hooks/usePresence';
-import AdminPanel from './AdminPanel';
+import UserPanel from './UserPanel';
 import LoginScreen from './LoginScreen';
 import styles from './Header.module.css';
 
-/** Konto użytkownika w pasku aplikacji: e-mail, okno użytkowników (administrator), logowanie i wylogowanie. */
+/** Konto użytkownika w pasku aplikacji: e-mail, panel użytkownika, logowanie i wylogowanie. */
 const UserMenu: React.FC = () => {
     const { user, role, logout } = useAuth();
-    const [isAdminPanelOpen, setIsAdminPanelOpen] = useState(false);
     const [isLoginOpen, setIsLoginOpen] = useState(false);
+    const [isUserPanelOpen, setIsUserPanelOpen] = useState(false);
     const isGuest = !user || user.isAnonymous;
     const isAdmin = role === 'admin';
 
@@ -20,16 +20,22 @@ const UserMenu: React.FC = () => {
     return (
         <div className={styles.userMenu}>
             {!isGuest && <span className={styles.userEmail} title={user?.email ?? undefined}>{user?.email}</span>}
-            {isAdmin && (
+            {!isGuest && (
                 <button
                     className={styles.button}
                     type="button"
-                    onClick={() => setIsAdminPanelOpen(true)}
-                    aria-label={`Użytkownicy (${online.length} online)`}
-                    title={`Użytkownicy (${online.length} online)`}
+                    onClick={() => setIsUserPanelOpen(true)}
+                    aria-label={isAdmin ? `Panel (${online.length} online)` : undefined}
+                    title={isAdmin ? `Panel użytkownika, ${online.length} online` : 'Panel użytkownika'}
                 >
-                    <span className={styles.onlineDot} aria-hidden="true" />
-                    {online.length} online
+                    Panel
+                    {isAdmin && (
+                        <>
+                            {' '}
+                            <span className={styles.onlineDot} aria-hidden="true" />
+                            {online.length}
+                        </>
+                    )}
                 </button>
             )}
             {isGuest ? (
@@ -41,7 +47,7 @@ const UserMenu: React.FC = () => {
                     Wyloguj
                 </button>
             )}
-            {isAdminPanelOpen && <AdminPanel online={online} onClose={() => setIsAdminPanelOpen(false)} />}
+            {isUserPanelOpen && !isGuest && <UserPanel online={online} onClose={() => setIsUserPanelOpen(false)} />}
             {isLoginOpen && isGuest && <LoginScreen onClose={() => setIsLoginOpen(false)} />}
         </div>
     );

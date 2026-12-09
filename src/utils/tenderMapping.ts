@@ -5,6 +5,8 @@ import { isTenderStatus } from './tenderStatus';
 import { normalizeLabels } from './tenderLabels';
 import { DocsCheck, DocsCheckState } from '../types/DocsCheck';
 import { docsLinkUrl } from './docsCheck';
+import { AnalysisSummary } from '../types/AnalysisSummary';
+import { isAnalysisStatus, isVerdict } from './analysis';
 
 const NO_DATE = 'Brak daty';
 const NO_DEADLINE = 'Brak terminu';
@@ -63,6 +65,25 @@ const docsCheckField = (value: any): Pick<Tender, 'docsCheck'> => {
     return docsCheck ? { docsCheck } : {};
 };
 
+/** Pole `analysisSummary` z dokumentu; nieznany stan oznacza brak informacji (przetarg wygląda na nieanalizowany). */
+const analysisSummaryFromDoc = (value: any): AnalysisSummary | undefined => {
+    if (!value || !isAnalysisStatus(value.status)) return undefined;
+    return {
+        status: value.status,
+        verdict: isVerdict(value.verdict) ? value.verdict : undefined,
+        errorCode: typeof value.errorCode === 'string' ? value.errorCode : undefined,
+        finishedAt: dateFromTimestamp(value.finishedAt),
+        nextCheckAt: dateFromTimestamp(value.nextCheckAt),
+        maybeIncomplete: value.maybeIncomplete === true ? true : undefined,
+        stale: value.stale === true ? true : undefined
+    };
+};
+
+const analysisSummaryField = (value: any): Pick<Tender, 'analysisSummary'> => {
+    const analysisSummary = analysisSummaryFromDoc(value);
+    return analysisSummary ? { analysisSummary } : {};
+};
+
 /** Zamienia dokument z kolekcji `tenders` (o podanym identyfikatorze) na przetarg używany przez interfejs. */
 export const tenderFromDoc = (data: Record<string, any>, id: string): Tender => ({
     id,
@@ -87,6 +108,7 @@ export const tenderFromDoc = (data: Record<string, any>, id: string): Tender => 
     changeNoticeVersionIdentifier: null,
     ...(data.isIT === true && { isIT: true }),
     ...docsCheckField(data.docsCheck),
+    ...analysisSummaryField(data.analysisSummary),
     ...statusFromDoc(data),
     ...labelsFromDoc(data)
 });
@@ -97,7 +119,7 @@ export const tenderFromDoc = (data: Record<string, any>, id: string): Tender => 
  * których Firestore nie przyjmuje.
  */
 export const favoriteToDoc = (tender: Tender): Record<string, unknown> => {
-    const { id, status, statusByEmail, statusAt, labels, labelsByEmail, labelsAt, docsCheck, isIT, ...copy } = tender;
+    const { id, status, statusByEmail, statusAt, labels, labelsByEmail, labelsAt, docsCheck, analysisSummary, isIT, ...copy } = tender;
     // Odnośnik do dokumentacji zapisujemy gotowy: w kopii nie ma wyniku sprawdzania, z którego dałoby się go wyliczyć
     return Object.fromEntries(Object.entries({ ...copy, documentsUrl: docsLinkUrl(tender) }).filter(([, value]) => value !== undefined));
 };

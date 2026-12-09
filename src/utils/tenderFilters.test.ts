@@ -4,6 +4,7 @@ import { TenderStatus } from '../types/TenderStatus';
 import { calculateStatistics } from './calculateStatistics';
 import { StatusFilters, SortOrder, countFacets, filterAndSortTenders } from './tenderFilters';
 import { DEFAULT_ORDER_TYPES } from '../constants';
+import { createCpvMatcher } from './cpvMatcher';
 
 const tender = (id: string, status?: TenderStatus): Tender => ({
     id,
@@ -374,5 +375,31 @@ describe('filtr po dokumentach', () => {
     it('kilka wyborów działa jak „lub", a liczniki ignorują własny filtr', () => {
         expect(ids(['available', 'none'])).toEqual(['a', 'b']);
         expect(countFacets(list, { ...options, selectedDocs: ['available'] }).docs).toEqual({ available: 1, none: 1, otherPlatform: 2 });
+    });
+});
+
+describe('filtr „nasze CPV”', () => {
+    const withCpv = (id: string, cpvCodes: string[]): Tender => ({ ...tender(id), cpvCodes });
+    const list = [withCpv('it', ['30213000-5']), withCpv('build', ['45233120-6']), withCpv('mixed', ['45000000', '48820000'])];
+    const options = {
+        selectedSources: [TenderSource.TED],
+        selectedOrderTypes: [...DEFAULT_ORDER_TYPES],
+        selectedBuyers: [],
+        selectedCities: [],
+        selectedCpvs: [],
+        isFiltered: true,
+        searchQuery: '',
+        statusFilters: noFilters
+    };
+    const ids = (matchesCpv?: (code: string) => boolean) =>
+        filterAndSortTenders(list, { ...options, matchesCpv }).map((item) => item.id).sort();
+
+    it('bez matchera zostają przetargi z kodami IT', () => {
+        expect(ids()).toEqual(['it', 'mixed']);
+    });
+
+    it('z matcherem użytkownika zostają przetargi z jego kodami', () => {
+        expect(ids(createCpvMatcher({ added: ['45'], removed: [] }))).toEqual(['build', 'it', 'mixed']);
+        expect(ids(createCpvMatcher({ added: [], removed: ['30', '48'] }))).toEqual([]);
     });
 });

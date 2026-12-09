@@ -10,6 +10,8 @@ import { ALL_SOURCES, NO_STATUS_FILTERS, loadFilters, saveFilters } from "../uti
 import { ActiveFilterChip, buildActiveFilterChips } from "../utils/activeFilters";
 import { toggleInArray } from "../utils/toggleInArray";
 import { useAdvertiserDecisions } from "./useAdvertiserDecisions";
+import { useCpvPreferences } from "../context/CpvPreferencesContext";
+import { useCpvNamesVersion } from "../utils/cpvMapping";
 import type { StatisticsDrillDown } from "../components/statistics/types";
 
 type AdvertiserDecisions = ReturnType<typeof useAdvertiserDecisions>["advertiserDecisions"];
@@ -19,6 +21,9 @@ type AdvertiserDecisions = ReturnType<typeof useAdvertiserDecisions>["advertiser
  * i kategoria CPV ze statystyk. Filtry (poza frazą wyszukiwania) są zapamiętywane w przeglądarce osobno dla każdego konta.
  */
 export const useTenderFilters = (uid: string | null, advertiserDecisions: AdvertiserDecisions, isGuest = false) => {
+    const { matchesCpv } = useCpvPreferences();
+    // Chipy z nazwami kodów odświeżają się po wczytaniu pełnego słownika
+    const cpvNames = useCpvNamesVersion();
     const [searchQuery, setSearchQuery] = useState<string>("");
     // Domyślnie tylko przetargi z kodami CPV związanymi z IT; przycisk „All tenders” pokazuje wszystkie branże
     const [isFiltered, setIsFiltered] = useState<boolean>(true);
@@ -65,6 +70,7 @@ export const useTenderFilters = (uid: string | null, advertiserDecisions: Advert
         selectedCpvs,
         selectedCpvCategory,
         isFiltered,
+        matchesCpv,
         searchQuery,
         statusFilters,
         selectedLabels,
@@ -72,7 +78,7 @@ export const useTenderFilters = (uid: string | null, advertiserDecisions: Advert
         sortOrder,
         advertiserDecisions,
         showHiddenAdvertisers
-    }), [selectedSources, selectedOrderTypes, selectedBuyers, selectedCities, selectedCpvs, selectedCpvCategory, isFiltered, searchQuery, statusFilters, selectedLabels, selectedDocs, sortOrder, advertiserDecisions, showHiddenAdvertisers]);
+    }), [selectedSources, selectedOrderTypes, selectedBuyers, selectedCities, selectedCpvs, selectedCpvCategory, isFiltered, matchesCpv, searchQuery, statusFilters, selectedLabels, selectedDocs, sortOrder, advertiserDecisions, showHiddenAdvertisers]);
 
     // Zapisane (gwiazdką) zostają widoczne nawet po ukryciu zamawiającego: ktoś świadomie je wybrał
     const savedFilterOptions = useMemo(() => ({ ...filterOptions, showHiddenAdvertisers: true }), [filterOptions]);
@@ -88,17 +94,21 @@ export const useTenderFilters = (uid: string | null, advertiserDecisions: Advert
         selectedSources.length !== ALL_SOURCES.length ||
         selectedOrderTypes.length !== DEFAULT_ORDER_TYPES.length;
 
-    const activeChips = useMemo(() => buildActiveFilterChips({
-        statusFilters,
-        selectedSources,
-        selectedOrderTypes,
-        selectedBuyers,
-        selectedCities,
-        selectedCpvs,
-        selectedCpvCategory,
-        selectedLabels,
-        selectedDocs
-    }), [statusFilters, selectedLabels, selectedDocs, selectedSources, selectedOrderTypes, selectedBuyers, selectedCities, selectedCpvs, selectedCpvCategory]);
+    const activeChips = useMemo(() => {
+        // Nazwy CPV w chipach pochodzą ze słownika wczytywanego później; jego wczytanie przelicza chipy
+        void cpvNames;
+        return buildActiveFilterChips({
+            statusFilters,
+            selectedSources,
+            selectedOrderTypes,
+            selectedBuyers,
+            selectedCities,
+            selectedCpvs,
+            selectedCpvCategory,
+            selectedLabels,
+            selectedDocs
+        });
+    }, [statusFilters, selectedLabels, selectedDocs, selectedSources, selectedOrderTypes, selectedBuyers, selectedCities, selectedCpvs, selectedCpvCategory, cpvNames]);
 
     const handleSourceToggle = (source: TenderSource) => setSelectedSources((prev) => toggleInArray(prev, source));
     const handleOrderTypeToggle = (orderType: OrderType) => setSelectedOrderTypes((prev) => toggleInArray(prev, orderType));

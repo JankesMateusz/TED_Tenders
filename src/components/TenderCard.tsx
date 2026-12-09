@@ -1,10 +1,11 @@
-import React, { useEffect, useRef, useState, memo } from 'react';
+import React, { useCallback, useEffect, useRef, useState, memo } from 'react';
+import { createPortal } from 'react-dom';
 import { Tender } from '../types/Tender';
 import { TenderComment } from '../types/TenderComment';
 import { getSourceConfig, getOrderTypeConfig, getSourceAttribution, OrderType } from '../utils/tenderSources';
-import { getCpvName } from '../utils/cpvMapping';
+import { getCpvName, useCpvNamesVersion } from '../utils/cpvMapping';
 import { STATUS_CONFIG, statusAuthorCaption } from '../utils/tenderStatus';
-import { isItRelatedCpv } from '../utils/cpvFilter';
+import { useCpvPreferences } from '../context/CpvPreferencesContext';
 import { useAuth } from '../context/AuthContext';
 import { AdvertiserDecision } from '../utils/advertisers';
 import { useUserPreferences } from '../context/UserPreferencesContext';
@@ -16,6 +17,9 @@ import LabelMenu from './LabelMenu';
 import CopyMenu, { CopyItem, MenuAction } from './CopyMenu';
 import { useNotice } from '../context/NoticeContext';
 import DocsBadge from './DocsBadge';
+import AnalysisBadge from './AnalysisBadge';
+import AnalysisButton from './AnalysisButton';
+import AssessmentDialog from './AssessmentDialog';
 import ExternalIcon from './ExternalIcon';
 import { docsLinkUrl } from '../utils/docsCheck';
 import { LABEL_CONFIG } from '../utils/tenderLabels';
@@ -59,11 +63,15 @@ const TenderCard: React.FC<Props> = ({ tender, cpvCodes, canSetStatus, comments,
     // Gość tylko przegląda: nie widzi statusu, etykiet, komentarzy ani gwiazdki
     const isGuest = !user || user.isAnonymous;
     const { isFavorite, toggleFavorite, toggleStatus, toggleLabel } = useUserPreferences();
+    const { matchesCpv } = useCpvPreferences();
+    useCpvNamesVersion();
 
     const awaySince = useAwaySince();
     const isNew = isNewSince(tender.fetchedAt, awaySince);
 
     const [expanded, setExpanded] = useState<boolean>(false);
+    const [assessmentOpen, setAssessmentOpen] = useState<boolean>(false);
+    const closeAssessment = useCallback(() => setAssessmentOpen(false), []);
     const cardRef = useRef<HTMLLIElement>(null);
 
     // Po przejściu klawiszami karta dostaje prawdziwy fokus (czytnik ekranu ją zapowiada, a Tab zaczyna od niej)
@@ -86,7 +94,7 @@ const TenderCard: React.FC<Props> = ({ tender, cpvCodes, canSetStatus, comments,
     const labelsCaption = statusAuthorCaption(tender.labelsByEmail, tender.labelsAt);
 
     // Kolejność chipów: kody IT pierwsze (to tylko kolejność, karta ich nie oznacza)
-    const itCodes = cpvCodes.filter(isItRelatedCpv);
+    const itCodes = cpvCodes.filter(matchesCpv);
     const chipCodes = (itCodes.length > 0 ? itCodes : cpvCodes).slice(0, VISIBLE_CPV_CHIPS);
     const hiddenCpvCount = cpvCodes.length - chipCodes.length;
 
@@ -162,6 +170,7 @@ const TenderCard: React.FC<Props> = ({ tender, cpvCodes, canSetStatus, comments,
                             {LABEL_CONFIG[label].label}
                         </span>
                     ))}
+                    <AnalysisBadge tender={tender} />
                 </div>
                 <div className={styles.cardActions}>
                     {!isGuest && (
@@ -250,6 +259,7 @@ const TenderCard: React.FC<Props> = ({ tender, cpvCodes, canSetStatus, comments,
                     Zobacz ogłoszenie <ExternalIcon />
                 </a>
                 <DocsBadge tender={tender} canCheck={canSetStatus} />
+                <AnalysisButton tender={tender} canAnalyze={canSetStatus} onOpenAssessment={() => setAssessmentOpen(true)} />
             </div>
 
             <p className={styles.cardFootnote}>
@@ -257,6 +267,11 @@ const TenderCard: React.FC<Props> = ({ tender, cpvCodes, canSetStatus, comments,
                 {tender.source === 'TED' && <span>Nr referencyjny: {tender.referenceNumber ?? 'brak'}</span>}
                 {attribution && <span>{attribution}</span>}
             </p>
+            {/* Okno jest w <body>, żeby nie dziedziczyło układu karty; zdarzenia i tak wracają do karty przez drzewo Reacta */}
+            {assessmentOpen && createPortal(
+                <AssessmentDialog tender={tender} canAct={canSetStatus} onClose={closeAssessment} />,
+                document.body
+            )}
         </li>
     );
 };

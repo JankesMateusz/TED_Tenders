@@ -1,0 +1,7 @@
+pymupdf
+python-docx
+openpyxl
+xlrd
+fastapi
+uvicorn
+google-cloud-storage

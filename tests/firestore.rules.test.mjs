@@ -497,3 +497,111 @@ describe('labelSnapshots', () => {
         }
     });
 });
+
+describe('settings/cpv (wspólna lista kodów CPV)', () => {
+    const admin = () => dbFor('admin1', { role: 'admin', email: 'admin@example.com' });
+    const member = () => dbFor('member1', { role: 'member', email: 'member@example.com' });
+    const anonymous = () => dbFor('anon1', { firebase: { sign_in_provider: 'anonymous' } });
+    const valid = () => ({
+        added: ['45', '30213'], removed: ['3021'],
+        updatedBy: 'admin1', updatedByEmail: 'admin@example.com', updatedAt: serverTimestamp()
+    });
+    const save = (db, data = valid()) => setDoc(doc(db, 'settings/cpv'), data);
+
+    it('administrator zapisuje, a czytają wszyscy zalogowani, także gość', async () => {
+        await assertSucceeds(save(admin()));
+        await assertSucceeds(getDoc(doc(member(), 'settings/cpv')));
+        await assertSucceeds(getDoc(doc(anonymous(), 'settings/cpv')));
+    });
+
+    it('niezalogowany nie czyta', async () => {
+        await assertFails(getDoc(doc(env.unauthenticatedContext().firestore(), 'settings/cpv')));
+    });
+
+    it('członek i gość nie zapisują', async () => {
+        await assertFails(save(member(), { ...valid(), updatedBy: 'member1', updatedByEmail: 'member@example.com' }));
+        await assertFails(save(anonymous(), { ...valid(), updatedBy: 'anon1', updatedByEmail: '' }));
+    });
+
+    it('puste listy są poprawne', async () => {
+        await assertSucceeds(save(admin(), { ...valid(), added: [], removed: [] }));
+    });
+
+    it('odrzuca złe formaty węzłów i zbyt długą listę', async () => {
+        for (const bad of [['4'], ['123456789'], ['45a'], ['45,30'], ['']]) {
+            await assertFails(save(admin(), { ...valid(), added: bad }));
+        }
+        const many = Array.from({ length: 501 }, (_, index) => String(10000 + index));
+        await assertFails(save(admin(), { ...valid(), removed: many }));
+    });
+
+    it('odrzuca dodatkowe i brakujące pola, cudzy podpis i czas klienta', async () => {
+        const { updatedBy, ...unsigned } = valid();
+        await assertFails(save(admin(), { ...valid(), extra: 1 }));
+        await assertFails(save(admin(), unsigned));
+        await assertFails(save(admin(), { ...valid(), updatedBy: 'member1' }));
+        await assertFails(save(admin(), { ...valid(), updatedByEmail: 'inny@example.com' }));
+        await assertFails(save(admin(), { ...valid(), updatedAt: Timestamp.fromMillis(1) }));
+    });
+
+    it('nie usuwa dokumentu', async () => {
+        await assertSucceeds(save(admin()));
+        await assertFails(deleteDoc(doc(admin(), 'settings/cpv')));
+    });
+});
+
+describe('analysisFeedback', () => {
+    it('ani członek, ani admin nie czyta ani nie zapisuje ocen wyników', async () => {
+        for (const claims of [{ role: 'member' }, { role: 'admin' }, {}]) {
+            const db = dbFor('member1', claims);
+            await assertFails(getDoc(doc(db, 'analysisFeedback/x__member1')));
+            await assertFails(setDoc(doc(db, 'analysisFeedback/x__member1'), { note: 'a' }));
+        }
+        await assertFails(getDoc(doc(env.unauthenticatedContext().firestore(), 'analysisFeedback/x__member1')));
+    });
+});
+
+describe('analyses (TT-7)', () => {
+    const seed = async () => env.withSecurityRulesDisabled(async (context) => {
+        const db = context.firestore();
+        await setDoc(doc(db, 'analyses/TED_1'), { status: 'done' });
+        await setDoc(doc(db, 'analyses/TED_1/private/raw'), { extraction: {} });
+        await setDoc(doc(db, 'meta/analysisBudget_2026-11-06'), { count: 3 });
+        await setDoc(doc(db, 'meta/refreshLock'), { locked: true });
+    });
+
+    it('zalogowany czyta wynik, niezalogowany nie', async () => {
+        await seed();
+        await assertSucceeds(getDoc(doc(dbFor('member1', { role: 'member' }), 'analyses/TED_1')));
+        await assertFails(getDoc(doc(env.unauthenticatedContext().firestore(), 'analyses/TED_1')));
+    });
+
+    it('klient (także admin) nie zapisuje ani nie usuwa wyniku', async () => {
+        await seed();
+        for (const claims of [{ role: 'member' }, { role: 'admin' }, {}]) {
+            const db = dbFor('member1', claims);
+            await assertFails(setDoc(doc(db, 'analyses/TED_2'), { status: 'done' }));
+            await assertFails(updateDoc(doc(db, 'analyses/TED_1'), { status: 'queued' }));
+            await assertFails(deleteDoc(doc(db, 'analyses/TED_1')));
+        }
+    });
+
+    it('podkolekcja private jest zamknięta dla każdego klienta', async () => {
+        await seed();
+        for (const claims of [{ role: 'member' }, { role: 'admin' }, {}]) {
+            const db = dbFor('member1', claims);
+            await assertFails(getDoc(doc(db, 'analyses/TED_1/private/raw')));
+            await assertFails(setDoc(doc(db, 'analyses/TED_1/private/raw'), { extraction: {} }));
+        }
+    });
+
+    it('licznik budżetu: odczyt dla członka, zapis nigdy; inne dokumenty meta zamknięte', async () => {
+        await seed();
+        const db = dbFor('member1', { role: 'member' });
+        await assertSucceeds(getDoc(doc(db, 'meta/analysisBudget_2026-11-06')));
+        await assertFails(setDoc(doc(db, 'meta/analysisBudget_2026-11-06'), { count: 0 }));
+        await assertFails(getDoc(doc(db, 'meta/refreshLock')));
+        await assertFails(getDoc(doc(db, 'meta/analysisBudget_zly')));
+        await assertFails(getDoc(doc(env.unauthenticatedContext().firestore(), 'meta/analysisBudget_2026-11-06')));
+    });
+});

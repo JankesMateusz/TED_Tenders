@@ -23,6 +23,14 @@ describe('statusEvent', () => {
         assert.equal(statusEvent('T1', tender(), { title: 'Laptopy' }), null);
         assert.equal(statusEvent('T1', tender(), undefined), null);
     });
+
+    it('bez statusAt jako Timestamp: identyfikator z czasu zdarzenia, więc kolejne zmiany się nie zlewają', () => {
+        const noStamp = { title: 'Laptopy', status: 'toEnter', statusBy: 'u1', statusByEmail: 'a@b.pl' };
+        const first = statusEvent('T1', undefined, noStamp, 1000);
+        const second = statusEvent('T1', undefined, noStamp, 2000);
+        assert.equal(first.id, 'status_T1_1000');
+        assert.notEqual(first.id, second.id);
+    });
 });
 
 describe('docsEvent', () => {

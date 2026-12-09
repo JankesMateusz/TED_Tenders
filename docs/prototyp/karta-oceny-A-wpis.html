@@ -1,0 +1,231 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Karta oceny, kierunek A: Wpis dziennika</title>
+<link rel="stylesheet" href="karta-oceny-base.css">
+<style>
+/* Kierunek A: jedna kolumna czytana z góry na dół jak wpis w rejestrze.
+   Najbliżej obecnej karty przetargu: ta sama kolejność (plakietki, tytuł, meta), wiersze zamiast tabeli. */
+.head { display: flex; align-items: flex-start; gap: 12px; padding: 16px 20px 14px; border-bottom: 1px solid var(--border-color); }
+.head .main { flex: 1; min-width: 0; }
+.head .badges { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 8px; }
+.head h2 { margin: 0 0 4px; font-size: 18px; font-weight: 600; line-height: 1.4; text-wrap: balance; }
+
+.body { padding: 16px 20px 20px; display: grid; gap: 20px; }
+
+.verdict-row { display: grid; grid-template-columns: auto 1fr; gap: 16px 20px; align-items: start; padding: 16px; border-radius: var(--radius-card); background: var(--bg-secondary); }
+.verdict-row ul { display: grid; gap: 4px; }
+.verdict-row li { display: flex; gap: 8px; align-items: baseline; }
+.verdict-row li::before { content: ""; flex: none; width: 5px; height: 5px; margin-top: 7px; border-radius: 50%; background: var(--text-secondary); }
+.verdict-row .meta { grid-column: 1 / -1; }
+
+.items { display: grid; gap: 0; margin-top: 8px; border: 1px solid var(--border-color); border-radius: var(--radius-card); overflow: hidden; }
+.item { border-top: 1px solid var(--border-color); }
+.item:first-child { border-top: 0; }
+.item summary { display: grid; grid-template-columns: 112px 1fr auto 20px; gap: 12px; align-items: center; min-height: 52px; padding: 8px 14px; cursor: pointer; list-style: none; }
+.item summary::-webkit-details-marker { display: none; }
+.item summary:hover { background: var(--bg-secondary); }
+.item .cat { font-size: 12px; font-weight: 700; letter-spacing: 0.5px; }
+.item .name { min-width: 0; }
+.item .name small { display: block; color: var(--text-secondary); font-size: 13px; }
+.item .qty { text-align: right; font-weight: 600; }
+.item .qty small { display: block; color: var(--text-secondary); font-size: 12px; font-weight: 400; }
+.item .chev { color: var(--text-secondary); transition: transform 0.15s; }
+.item[open] .chev { transform: rotate(180deg); }
+.item .more { display: grid; gap: 10px; padding: 4px 14px 14px; background: var(--bg-secondary); }
+.item blockquote { margin: 0; padding: 8px 12px; border: 1px dashed var(--border-color); border-radius: 8px; background: var(--bg-primary); font-style: italic; }
+.item .src { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; justify-content: space-between; }
+.item .src a { color: var(--accent); text-decoration: none; display: inline-flex; gap: 6px; align-items: center; font-weight: 600; }
+.item .src a:hover { text-decoration: underline; text-underline-offset: 3px; }
+.rate { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.flag { color: var(--text-secondary); font-size: 12px; }
+
+.files { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top: 8px; }
+.files h4 { margin: 0 0 6px; font-size: 13px; font-weight: 600; color: var(--text-secondary); }
+.files li { display: flex; gap: 8px; align-items: center; min-height: 32px; }
+.files .ok svg { color: var(--st-entered); }
+.files .skip svg { color: var(--verdict-check); }
+.files .note { color: var(--text-secondary); font-size: 12px; }
+
+.feedback { display: grid; gap: 12px; margin-top: 8px; padding: 16px; border: 1px solid var(--border-color); border-radius: var(--radius-card); }
+.feedback .row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.feedback .row > span { color: var(--text-secondary); }
+.feedback .save { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+
+.foot { display: grid; gap: 10px; padding: 12px 20px 16px; border-top: 1px solid var(--border-color); }
+.foot .status { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.foot .actions { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; align-items: center; }
+.foot .actions div { display: flex; flex-wrap: wrap; gap: 8px; }
+
+@container (max-width: 640px) {
+    .head, .body, .foot { padding-left: 12px; padding-right: 12px; }
+    .verdict-row { grid-template-columns: 1fr; }
+    .item summary { grid-template-columns: 1fr auto 20px; }
+    .item .cat { grid-column: 1 / -1; }
+    .files { grid-template-columns: 1fr; }
+    .foot .status .btn { flex: 1 1 calc(50% - 8px); }
+    .foot .actions .btn { flex: 1; }
+    .head h2 { font-size: 16px; }
+}
+</style>
+</head>
+<body>
+<div class="stage">
+    <div class="stage-tools">
+        <span class="name">A. Wpis dziennika</span><span>jedna kolumna, wiersze pozycji rozwijane</span>
+        <span class="grow"></span>
+        <button class="btn small" id="toggle-width" aria-pressed="false"><svg class="i sm"><use href="#i-phone"/></svg>Wąski ekran</button>
+        <button class="btn small" id="toggle-theme" aria-pressed="false"><svg class="i sm"><use href="#i-moon"/></svg>Motyw</button>
+    </div>
+
+    <section class="dialog" role="dialog" aria-labelledby="t">
+        <header class="head">
+            <div class="main">
+                <div class="badges">
+                    <span class="badge src">eZamówienia</span>
+                    <span class="sys">Ocena systemu · 29.11.2026, 14:20</span>
+                </div>
+                <h2 id="t">Dostawa sprzętu komputerowego wraz z oprogramowaniem biurowym dla Urzędu Miasta</h2>
+                <p class="meta"><b>Urząd Miasta Przykładowo</b> · Kraków · 2026/BZP 00412345/01</p>
+            </div>
+            <button class="btn icon ghost" aria-label="Zamknij"><svg class="i"><use href="#i-x"/></svg></button>
+        </header>
+
+        <div class="body">
+            <div class="banner">
+                <svg class="i" style="color: var(--verdict-check)"><use href="#i-alert"/></svg>
+                <p>Dokumentacja zmieniła się po ocenie: <b>Zmiana SWZ.pdf</b>.</p>
+                <button class="btn small"><svg class="i sm"><use href="#i-refresh"/></svg>Analizuj ponownie</button>
+            </div>
+
+            <section class="verdict-row" aria-label="Werdykt">
+                <span class="verdict enter">WPISAĆ</span>
+                <ul class="plain">
+                    <li><span>LAPTOP: 40 szt. (próg 10)</span></li>
+                    <li><span>MONITOR: 40 szt. (próg 20)</span></li>
+                </ul>
+                <p class="meta">Przetarg nieograniczony · zakup · zlecił anna@example.com · dokumenty: eZamówienia (6)</p>
+            </section>
+
+            <section>
+                <h3 class="sec">Wykryty sprzęt <span class="count">3</span></h3>
+                <div class="items">
+                    <details class="item">
+                        <summary>
+                            <span class="cat">LAPTOP</span>
+                            <span class="name">Laptop 15,6"<small>część 1 · pewność wysoka</small></span>
+                            <span class="qty num">40 szt.<small>próg 10</small></span>
+                            <svg class="i sm chev"><use href="#i-chev"/></svg>
+                        </summary>
+                        <div class="more">
+                            <blockquote>Przedmiotem zamówienia jest dostawa 40 szt. laptopów o parametrach określonych w OPZ.</blockquote>
+                            <div class="src">
+                                <a href="#"><svg class="i sm"><use href="#i-file"/></svg>OPZ.pdf, s. 3<svg class="i sm"><use href="#i-ext"/></svg></a>
+                                <div class="rate" data-single role="group" aria-label="Ocena pozycji: laptop">
+                                    <span class="meta">Czy dobrze wykryte?</span>
+                                    <div class="seg"><button aria-pressed="false">Dobrze</button><button aria-pressed="false">To nie ta pozycja</button><button aria-pressed="false">Zła ilość</button></div>
+                                </div>
+                            </div>
+                        </div>
+                    </details>
+                    <details class="item">
+                        <summary>
+                            <span class="cat">MONITOR</span>
+                            <span class="name">Monitor 24"<small>część 1 · pewność wysoka</small></span>
+                            <span class="qty num">40 szt.<small>próg 20</small></span>
+                            <svg class="i sm chev"><use href="#i-chev"/></svg>
+                        </summary>
+                        <div class="more">
+                            <blockquote>Monitor 24 cale, matryca IPS, złącza HDMI i DisplayPort, 40 szt.</blockquote>
+                            <div class="src">
+                                <a href="#"><svg class="i sm"><use href="#i-file"/></svg>Formularz cenowy.xlsx, arkusz „Część 1”<svg class="i sm"><use href="#i-ext"/></svg></a>
+                                <div class="rate" data-single role="group" aria-label="Ocena pozycji: monitor">
+                                    <span class="meta">Czy dobrze wykryte?</span>
+                                    <div class="seg"><button aria-pressed="true">Dobrze</button><button aria-pressed="false">To nie ta pozycja</button><button aria-pressed="false">Zła ilość</button></div>
+                                </div>
+                            </div>
+                        </div>
+                    </details>
+                    <details class="item">
+                        <summary>
+                            <span class="cat">SERWER</span>
+                            <span class="name">Serwer rack 2U<small>część 2 · pewność średnia · <span class="flag">prawo opcji</span></small></span>
+                            <span class="qty num">2 szt.<small>próg 1</small></span>
+                            <svg class="i sm chev"><use href="#i-chev"/></svg>
+                        </summary>
+                        <div class="more">
+                            <blockquote>Zamawiający zastrzega prawo opcji: zakup do 2 serwerów w terminie 12 miesięcy.</blockquote>
+                            <div class="src">
+                                <a href="#"><svg class="i sm"><use href="#i-file"/></svg>OPZ.pdf, s. 7<svg class="i sm"><use href="#i-ext"/></svg></a>
+                                <div class="rate" data-single role="group" aria-label="Ocena pozycji: serwer">
+                                    <span class="meta">Czy dobrze wykryte?</span>
+                                    <div class="seg"><button aria-pressed="false">Dobrze</button><button aria-pressed="false">To nie ta pozycja</button><button aria-pressed="false">Zła ilość</button></div>
+                                </div>
+                            </div>
+                        </div>
+                    </details>
+                </div>
+            </section>
+
+            <section>
+                <h3 class="sec">Pliki dokumentacji <span class="count">6</span></h3>
+                <div class="files">
+                    <div>
+                        <h4>Przeczytane (4)</h4>
+                        <ul class="plain">
+                            <li class="ok"><svg class="i sm"><use href="#i-check"/></svg>SWZ.pdf</li>
+                            <li class="ok"><svg class="i sm"><use href="#i-check"/></svg>OPZ.pdf</li>
+                            <li class="ok"><svg class="i sm"><use href="#i-check"/></svg>Formularz cenowy.xlsx</li>
+                            <li class="ok"><svg class="i sm"><use href="#i-check"/></svg>Oświadczenie.pdf <span class="note">OCR</span></li>
+                        </ul>
+                    </div>
+                    <div>
+                        <h4>Pominięte i nieczytelne (2)</h4>
+                        <ul class="plain">
+                            <li class="skip"><svg class="i sm"><use href="#i-minus"/></svg>Projekt umowy.docx <span class="note">pominięty: umowa</span></li>
+                            <li class="skip"><svg class="i sm"><use href="#i-alert"/></svg>Załącznik nr 5 – skan.pdf <span class="note">OCR nieudany</span></li>
+                        </ul>
+                    </div>
+                </div>
+            </section>
+
+            <section class="feedback" aria-labelledby="fb">
+                <h3 class="sec" id="fb">Czy model ma rację?</h3>
+                <div class="row" data-single role="group" aria-label="Ocena werdyktu">
+                    <span>Werdykt:</span>
+                    <div class="seg"><button aria-pressed="true">Trafny</button><button aria-pressed="false" title="Model za bardzo przepuścił">Za łagodny</button><button aria-pressed="false" title="Model za bardzo odrzucił">Za ostry</button></div>
+                </div>
+                <label class="sr" for="note">Notatka</label>
+                <textarea class="field" id="note" rows="2" placeholder="Co zostało wykryte dobrze, a czego brakuje?"></textarea>
+                <div class="save">
+                    <button class="btn primary">Zapisz ocenę</button>
+                    <button class="btn">+ Brakująca pozycja</button>
+                    <span class="meta">Zapisana ocena z dziś, 14:41</span>
+                </div>
+            </section>
+        </div>
+
+        <footer class="foot">
+            <div class="status" role="group" aria-label="Status przetargu">
+                <span class="meta">Status:</span>
+                <button class="btn status-btn" style="--status-color: var(--st-enter)" aria-pressed="true"><span class="dot"></span><svg class="i sm"><use href="#i-pencil"/></svg>Do wpisania</button>
+                <button class="btn status-btn" style="--status-color: var(--st-entered)" aria-pressed="false"><span class="dot"></span><svg class="i sm"><use href="#i-check"/></svg>Wpisany</button>
+                <button class="btn status-btn" style="--status-color: var(--st-clarify)" aria-pressed="false"><span class="dot"></span><svg class="i sm"><use href="#i-help"/></svg>Do wyjaśnienia</button>
+                <button class="btn status-btn" style="--status-color: var(--st-not)" aria-pressed="false"><span class="dot"></span><svg class="i sm"><use href="#i-x"/></svg>Nie do wpisania</button>
+            </div>
+            <div class="actions">
+                <span class="meta">Ustawił Anna K. · dziś 14:32</span>
+                <div>
+                    <button class="btn"><svg class="i sm"><use href="#i-copy"/></svg>Kopiuj pozycje</button>
+                    <button class="btn"><svg class="i sm"><use href="#i-refresh"/></svg>Analizuj ponownie</button>
+                    <button class="btn">Zamknij</button>
+                </div>
+            </div>
+        </footer>
+    </section>
+</div>
+<script src="karta-oceny-base.js"></script>
+</body>
+</html>

@@ -51,7 +51,10 @@ const parseDate = (dateStr: string): Date => {
     return new Date(NaN);
 };
 
-export const calculateStatistics = (tenders: Tender[]): Statistics => {
+export const calculateStatistics = (
+    tenders: Tender[],
+    matchesCpv: (code: string) => boolean = isItRelatedCpv
+): Statistics => {
     const now = new Date();
     const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
     const weekAgo = new Date(today);
@@ -131,12 +134,12 @@ export const calculateStatistics = (tenders: Tender[]): Statistics => {
             });
         }
 
-        // Top CPV: tylko kody IT (mają oficjalne nazwy); kod powtórzony w jednym przetargu liczy się raz
-        new Set(tender.cpvCodes.filter(isItRelatedCpv).map(normalizeCpv)).forEach(code => {
+        // Top CPV: tylko kody z „naszych CPV”; kod powtórzony w jednym przetargu liczy się raz
+        new Set(tender.cpvCodes.filter(matchesCpv).map(normalizeCpv)).forEach(code => {
             cpvMap.set(code, (cpvMap.get(code) || 0) + 1);
         });
 
-        getTenderCpvCategories(tender.cpvCodes).forEach(category => {
+        getTenderCpvCategories(tender.cpvCodes, matchesCpv).forEach(category => {
             categoryMap.set(category, (categoryMap.get(category) || 0) + 1);
         });
 
