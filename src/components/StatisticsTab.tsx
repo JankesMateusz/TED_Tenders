@@ -5,7 +5,7 @@ import { getSourceConfig } from '../utils/tenderSources';
 import { STATUS_CONFIG, TENDER_STATUSES } from '../utils/tenderStatus';
 import { TenderStatus } from '../types/TenderStatus';
 import { OrderType, getOrderTypeConfig } from '../utils/tenderSources';
-import { getCpvName } from '../utils/cpvMapping';
+import { getCpvName, useCpvNamesVersion } from '../utils/cpvMapping';
 import { CpvCategoryKey } from '../utils/cpvCategories';
 import { TREND_DAYS, TrendPoint } from '../utils/recentTrend';
 import { dayToDisplayDate } from '../utils/dateUtils';
@@ -102,6 +102,7 @@ export const StatisticsTab: React.FC<StatisticsTabProps> = ({
     hourly,
     trend
 }) => {
+    useCpvNamesVersion();
     const previous = comparison?.status === 'ready' ? comparison.statistics : null;
     const isPeriodOngoing = comparison?.status === 'ready' && comparison.isCurrentPeriodOngoing;
     // Dopóki bieżący okres trwa, jego liczby są niepełne i różnica względem całego poprzedniego okresu

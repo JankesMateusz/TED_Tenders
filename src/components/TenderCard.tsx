@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState, memo } from 'react';
 import { Tender } from '../types/Tender';
 import { TenderComment } from '../types/TenderComment';
 import { getSourceConfig, getOrderTypeConfig, getSourceAttribution, OrderType } from '../utils/tenderSources';
-import { getCpvName } from '../utils/cpvMapping';
+import { getCpvName, useCpvNamesVersion } from '../utils/cpvMapping';
 import { STATUS_CONFIG, statusAuthorCaption } from '../utils/tenderStatus';
 import { useCpvPreferences } from '../context/CpvPreferencesContext';
 import { useAuth } from '../context/AuthContext';
@@ -54,6 +54,7 @@ const TenderCard: React.FC<Props> = ({ tender, cpvCodes, canSetStatus, comments,
     const { user } = useAuth();
     const { isFavorite, toggleFavorite, toggleStatus, toggleLabel } = useUserPreferences();
     const { matchesCpv } = useCpvPreferences();
+    useCpvNamesVersion();
 
     const [expanded, setExpanded] = useState<boolean>(false);
     const cardRef = useRef<HTMLLIElement>(null);

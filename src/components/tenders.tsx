@@ -30,6 +30,7 @@ import { afterRemoval, nextActiveId } from "../utils/cardNavigation";
 import { averageHourlyDistribution } from "../utils/hourlyAverage";
 import { TENDER_STATUSES } from "../utils/tenderStatus";
 import { ActiveFilterChip, buildActiveFilterChips } from "../utils/activeFilters";
+import { useCpvNamesVersion } from "../utils/cpvMapping";
 import Header from "./header";
 import BuyersSidebar from "./BuyersSidebar";
 import TenderCard from "./TenderCard";
@@ -409,6 +410,7 @@ const Tenders: React.FC = () => {
         setSelectedDocs([]);
     };
 
+    const cpvNames = useCpvNamesVersion();
     const activeChips = useMemo(() => buildActiveFilterChips({
         statusFilters,
         selectedSources,
@@ -419,7 +421,7 @@ const Tenders: React.FC = () => {
         selectedCpvCategory,
         selectedLabels,
         selectedDocs
-    }), [statusFilters, selectedLabels, selectedDocs, selectedSources, selectedOrderTypes, selectedBuyers, selectedCities, selectedCpvs, selectedCpvCategory]);
+    }), [statusFilters, selectedLabels, selectedDocs, selectedSources, selectedOrderTypes, selectedBuyers, selectedCities, selectedCpvs, selectedCpvCategory, cpvNames]);
 
     const handleRemoveChip = (chip: ActiveFilterChip) => {
         switch (chip.kind) {
