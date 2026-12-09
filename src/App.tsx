@@ -2,6 +2,7 @@ import React from 'react';
 import { ThemeProvider } from './context/ThemeContext';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { UserPreferencesProvider } from './context/UserPreferencesContext';
+import { CpvPreferencesProvider } from "./context/CpvPreferencesContext";
 import Tenders from './components/tenders';
 import ScrollToTopButton from './components/ScrollToTopButton';
 import LoginScreen from './components/LoginScreen';
@@ -20,8 +21,10 @@ const AuthGate: React.FC = () => {
 
   return (
     <UserPreferencesProvider>
-      <Tenders />
-      <ScrollToTopButton />
+      <CpvPreferencesProvider>
+        <Tenders />
+        <ScrollToTopButton />
+      </CpvPreferencesProvider>
     </UserPreferencesProvider>
   );
 };

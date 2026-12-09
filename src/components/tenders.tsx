@@ -1,6 +1,6 @@
 import React, { useEffect, useState, useMemo, useCallback, useRef } from "react";
-import { isItRelatedCpv } from "../utils/cpvFilter";
 import { useUserPreferences } from "../context/UserPreferencesContext";
+import { useCpvPreferences } from "../context/CpvPreferencesContext";
 import { useAuth } from "../context/AuthContext";
 import { OrderType } from "../utils/tenderSources";
 import { TenderSource } from "../types/TenderSource";
@@ -119,6 +119,7 @@ const Tenders: React.FC = () => {
     const [selectedCpvCategory, setSelectedCpvCategory] = useState<CpvCategoryKey | null>(null);
     const [sortOrder, setSortOrder] = useState<SortOrder>(initialFilters.sortOrder);
     const { favorites, isFavorite, toggleFavorite, toggleStatus, actionError } = useUserPreferences();
+    const { matchesCpv } = useCpvPreferences();
     // expanded state for CPV cards is now managed inside TenderCard
     const [statusFilters, setStatusFilters] = useState(initialFilters.statusFilters);
     const [selectedLabels, setSelectedLabels] = useState(initialFilters.selectedLabels);
@@ -299,7 +300,7 @@ const Tenders: React.FC = () => {
 
     const getDisplayedCpvCodes = (tender: Tender): string[] => {
         const cpvCodes = isFiltered
-            ? tender.cpvCodes.filter((cpv: string) => isItRelatedCpv(cpv))
+            ? tender.cpvCodes.filter((cpv: string) => matchesCpv(cpv))
             : tender.cpvCodes;
         return Array.from(new Set(cpvCodes));
     };
@@ -337,6 +338,7 @@ const Tenders: React.FC = () => {
         selectedCpvs,
         selectedCpvCategory,
         isFiltered,
+        matchesCpv,
         searchQuery,
         statusFilters,
         selectedLabels,
@@ -344,7 +346,7 @@ const Tenders: React.FC = () => {
         sortOrder,
         advertiserDecisions,
         showHiddenAdvertisers
-    }), [selectedSources, selectedOrderTypes, selectedBuyers, selectedCities, selectedCpvs, selectedCpvCategory, isFiltered, searchQuery, statusFilters, selectedLabels, selectedDocs, sortOrder, advertiserDecisions, showHiddenAdvertisers]);
+    }), [selectedSources, selectedOrderTypes, selectedBuyers, selectedCities, selectedCpvs, selectedCpvCategory, isFiltered, matchesCpv, searchQuery, statusFilters, selectedLabels, selectedDocs, sortOrder, advertiserDecisions, showHiddenAdvertisers]);
 
     // Zapisane (gwiazdką) zostają widoczne nawet po ukryciu zamawiającego: ktoś świadomie je wybrał
     const savedFilterOptions = useMemo(() => ({ ...filterOptions, showHiddenAdvertisers: true }), [filterOptions]);
@@ -354,6 +356,7 @@ const Tenders: React.FC = () => {
     // Statystyki opisują ocenę przetargów, więc ignorują filtr statusu: domyślny widok "Nieoznaczone" zostawiłby
     // w nich same nieoznaczone i wyzerował pozostałe statusy.
     const applyStatisticsFilters = useCallback((list: Tender[]) => filterTenders(list, filterOptions, 'status'), [filterOptions]);
+    const calculateStatisticsFor = useCallback((list: Tender[]) => calculateStatistics(list, matchesCpv), [matchesCpv]);
 
     // Obie listy są filtrowane osobno, by licznik "Przetargi" nie zależał od aktywnej zakładki
     const filteredTenders = useMemo(() => applyFilters(unsavedTenders), [applyFilters, unsavedTenders]);
@@ -585,8 +588,8 @@ const Tenders: React.FC = () => {
 
     // Statystyki dotyczą przetargów z wybranego zakresu dat, bez własnych gwiazdek (te są w "Zapisane")
     const statistics = useMemo(
-        () => calculateStatistics(applyStatisticsFilters(unsavedTenders)),
-        [applyStatisticsFilters, unsavedTenders]
+        () => calculateStatisticsFor(applyStatisticsFilters(unsavedTenders)),
+        [calculateStatisticsFor, applyStatisticsFilters, unsavedTenders]
     );
 
     // Porównanie z poprzednim okresem: dane wczytujemy tylko, gdy otwarta jest zakładka statystyk
@@ -600,8 +603,8 @@ const Tenders: React.FC = () => {
     );
     // Te same filtry i wyłączenie własnych gwiazdek co w bieżących statystykach, żeby liczby były porównywalne
     const previousStatistics = useMemo(
-        () => calculateStatistics(applyStatisticsFilters(previousPeriod.tenders.filter((tender) => !isFavorite(tender.id)))),
-        [applyStatisticsFilters, previousPeriod.tenders, isFavorite]
+        () => calculateStatisticsFor(applyStatisticsFilters(previousPeriod.tenders.filter((tender) => !isFavorite(tender.id)))),
+        [calculateStatisticsFor, applyStatisticsFilters, previousPeriod.tenders, isFavorite]
     );
     // Wykres godzinowy: dropdown ma dni z całej bazy (według dziennika odświeżeń), a nie tylko z wybranego
     // zakresu. Dzień spoza zakresu doczytujemy dopiero po wybraniu, przetargi tylko tego jednego dnia.
@@ -640,11 +643,11 @@ const Tenders: React.FC = () => {
     const hourlyDistribution = useMemo(() => {
         // Te same filtry i wyłączenie własnych gwiazdek co w statystykach z wybranego zakresu
         const extra = isExtraDayLoaded
-            ? calculateStatistics(applyStatisticsFilters(extraDay.tenders.filter((tender) => !isFavorite(tender.id))))
+            ? calculateStatisticsFor(applyStatisticsFilters(extraDay.tenders.filter((tender) => !isFavorite(tender.id))))
                 .ezamowieniaHourlyDistribution
             : {};
         return { ...extra, ...statistics.ezamowieniaHourlyDistribution };
-    }, [isExtraDayLoaded, extraDay.tenders, applyStatisticsFilters, isFavorite, statistics.ezamowieniaHourlyDistribution]);
+    }, [isExtraDayLoaded, extraDay.tenders, calculateStatisticsFor, applyStatisticsFilters, isFavorite, statistics.ezamowieniaHourlyDistribution]);
     const hourlyDays = useMemo(() => {
         const days = new Set([...Object.keys(statistics.ezamowieniaHourlyDistribution), ...refreshedDays.map(dayToDisplayDate)]);
         return Array.from(days).sort((a, b) => parseDate(b).getTime() - parseDate(a).getTime());

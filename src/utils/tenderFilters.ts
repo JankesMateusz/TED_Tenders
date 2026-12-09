@@ -31,6 +31,8 @@ interface FilterOptions {
     /** Kategoria CPV wybrana w statystykach (nie jest zapamiętywana w przeglądarce); brak lub null oznacza brak filtra. */
     selectedCpvCategory?: CpvCategoryKey | null;
     isFiltered: boolean;
+    /** Predykat „moich CPV” (zbiór domyślny + wpisy użytkownika); brak oznacza sam zbiór domyślny IT. */
+    matchesCpv?: (code: string) => boolean;
     searchQuery: string;
     statusFilters: StatusFilters;
     /** Wybrane etykiety; pusta lub brak oznacza brak filtra, a przetarg musi mieć którąkolwiek z nich. */
@@ -99,12 +101,12 @@ export const filterTenders = (
 
     if (options.selectedCpvCategory) {
         const category = options.selectedCpvCategory;
-        result = result.filter(tender => tenderHasCpvCategory(tender.cpvCodes, category));
+        result = result.filter(tender => tenderHasCpvCategory(tender.cpvCodes, category, options.matchesCpv));
     }
 
     // Filtrowanie po CPV jeśli włączone
     if (options.isFiltered) {
-        result = filterTendersByCpvCodes(result);
+        result = filterTendersByCpvCodes(result, options.matchesCpv);
     }
 
     // Filtrowanie po wyszukiwaniu

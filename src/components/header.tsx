@@ -1,6 +1,7 @@
 import React from "react";
 import styles from "./Header.module.css";
 import { useTheme } from "../context/ThemeContext";
+import { useCpvPreferences } from "../context/CpvPreferencesContext";
 import UserMenu from "./UserMenu";
 import DatePopover from "./DatePopover";
 import { TenderSource } from "../types/TenderSource";
@@ -81,6 +82,7 @@ const Header: React.FC<HeaderProps> = ({
     onSearchChange,
     searchInputRef
 }) => {
+    const { isCustomized } = useCpvPreferences();
     const { theme, toggleTheme } = useTheme();
 
     return (
@@ -147,12 +149,12 @@ const Header: React.FC<HeaderProps> = ({
                     className={styles.switchToggle}
                     onClick={isFiltered ? onAllTendersClick : onFilterClick}
                     disabled={isLoading}
-                    title={isFiltered ? "Pokazuję tylko ogłoszenia z kodami CPV z branży IT" : "Pokazuję wszystkie ogłoszenia, także spoza branży IT"}
+                    title={isFiltered ? (isCustomized ? "Pokazuję tylko ogłoszenia z Twoimi kodami CPV (domyślne IT z Twoimi zmianami)" : "Pokazuję tylko ogłoszenia z kodami CPV z branży IT") : "Pokazuję wszystkie ogłoszenia, także spoza wybranych kodów CPV"}
                 >
                     <span className={styles.switchTrack} aria-hidden="true">
                         <span className={styles.switchThumb} />
                     </span>
-                    Tylko IT
+                    {isCustomized ? "Moje CPV" : "Tylko IT"}
                 </button>
                 <DatePopover
                     startDate={startDate}
