@@ -49,6 +49,8 @@ jobs:
           REACT_APP_ENABLE_ORDERS: ${{ github.ref_name == 'develop' && 'true' || 'false' }}
           # Podsumowanie od ostatniej wizyty (baner i plakietki Nowy) jest włączone w obu środowiskach.
           REACT_APP_ENABLE_NOTIFICATIONS: 'true'
+          # Przycisk „Analizuj” tylko na teście; na produkcji analiza jest wyłączona (functions/.env.tendersted).
+          REACT_APP_ANALYSIS_ENABLED: ${{ github.ref_name == 'develop' && 'true' || 'false' }}
 
       # Funkcje Zamówień (wymagają sekretu ORDERS_DATABASE_URL) wdrażamy tylko na środowisko testowe.
       # Włącza je plik functions/orders.enabled (zmienna środowiskowa nie dociera do wykrywania funkcji w Firebase CLI).
