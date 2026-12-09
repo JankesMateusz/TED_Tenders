@@ -3,6 +3,7 @@ import { TenderStatus } from './TenderStatus';
 import { TenderLabel } from './TenderLabel';
 import { BuyerSector } from '../utils/advertisers';
 import { DocsCheck } from './DocsCheck';
+import { AnalysisSummary } from './AnalysisSummary';
 
 export interface Tender {
     /** Identyfikator dokumentu w Firestore (`{źródło}_{numer}`); numer publikacji sam nie jest unikalny między źródłami. */
@@ -43,5 +44,7 @@ export interface Tender {
     isIT?: boolean;
     /** Stan automatycznego sprawdzania dokumentacji; brak = jeszcze nie sprawdzono. */
     docsCheck?: DocsCheck;
+    /** Skrót stanu analizy dokumentacji (zapis tylko z serwera); brak = przetarg nie był analizowany. */
+    analysisSummary?: AnalysisSummary;
 }
 

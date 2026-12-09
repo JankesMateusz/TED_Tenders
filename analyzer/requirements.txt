@@ -1,0 +1,10 @@
+pymupdf
+python-docx
+openpyxl
+pytest
+xlrd
+fastapi
+uvicorn
+python-multipart
+httpx
+jsonschema

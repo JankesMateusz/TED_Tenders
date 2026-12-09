@@ -1,0 +1,249 @@
+.feedback {
+    display: grid;
+    gap: 10px;
+}
+
+.title {
+    margin: 0;
+    font-size: 14px;
+    font-weight: 600;
+}
+
+.muted {
+    margin: 0;
+    color: var(--text-secondary);
+    font-size: 13px;
+}
+
+.hint {
+    margin: -4px 0 0;
+    color: var(--text-secondary);
+    font-size: 12px;
+}
+
+.warn {
+    margin: 0;
+    padding: 6px 10px;
+    border: 1px solid var(--warning-border);
+    border-radius: var(--radius-control);
+    background: var(--warning-bg);
+    font-size: 13px;
+}
+
+.label {
+    color: var(--text-secondary);
+    font-size: 13px;
+}
+
+.sr {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+}
+
+/* Wybór werdyktu: ciągła linia, bo to decyzja człowieka */
+.seg {
+    display: flex;
+    gap: 6px;
+}
+
+.segButton {
+    flex: 1;
+    min-height: 36px;
+    padding: 0 6px;
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-control);
+    background: var(--bg-primary);
+    color: var(--text-primary);
+    cursor: pointer;
+    font: inherit;
+    font-size: 13px;
+    white-space: nowrap;
+    transition: background-color 0.15s;
+}
+
+.segButton:hover {
+    background: var(--bg-secondary);
+}
+
+.segButton[aria-pressed='true'] {
+    border-color: var(--accent);
+    box-shadow: inset 0 0 0 1px var(--accent);
+    background: var(--accent-bg);
+    color: var(--accent);
+    font-weight: 600;
+}
+
+.missing {
+    display: grid;
+    gap: 6px;
+}
+
+.missingRow {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 76px 36px;
+    gap: 6px;
+}
+
+.desc {
+    grid-column: 1 / -1;
+}
+
+.input,
+.note {
+    min-width: 0;
+    padding: 0 10px;
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-control);
+    background: var(--bg-primary);
+    color: var(--text-primary);
+    font: inherit;
+    font-size: 14px;
+}
+
+.input {
+    min-height: 36px;
+}
+
+.input:focus,
+.note:focus {
+    outline: none;
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px var(--accent-ring);
+}
+
+.note {
+    display: block;
+    width: 100%;
+    box-sizing: border-box;
+    padding: 8px 10px;
+    resize: vertical;
+}
+
+.noteLabel {
+    display: block;
+}
+
+.buttons {
+    display: flex;
+    gap: 8px;
+}
+
+.save,
+.add,
+.remove {
+    min-height: 40px;
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-control);
+    background: var(--bg-primary);
+    color: var(--text-primary);
+    cursor: pointer;
+    font: inherit;
+    font-size: 14px;
+    transition: background-color 0.15s;
+}
+
+.save,
+.add {
+    flex: 1;
+    padding: 0 10px;
+}
+
+.save {
+    border-color: var(--button-primary);
+    background: var(--button-primary);
+    color: #fff;
+    font-weight: 500;
+}
+
+.save:hover:not(:disabled) {
+    background: var(--button-primary-hover);
+}
+
+.add:hover:not(:disabled),
+.remove:hover:not(:disabled) {
+    background: var(--bg-secondary);
+}
+
+.save:disabled,
+.add:disabled {
+    cursor: not-allowed;
+    opacity: 0.6;
+}
+
+.remove {
+    display: inline-grid;
+    place-items: center;
+    width: 36px;
+    min-height: 36px;
+    padding: 0;
+    color: var(--text-secondary);
+}
+
+.statusLine {
+    min-height: 1.4em;
+}
+
+/* Oceny pozycji w wierszach tabeli */
+.rate {
+    display: inline-flex;
+    gap: 4px;
+}
+
+.rateButton {
+    display: inline-grid;
+    place-items: center;
+    width: 36px;
+    height: 36px;
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-control);
+    background: var(--bg-primary);
+    color: var(--text-secondary);
+    cursor: pointer;
+    transition: background-color 0.15s;
+}
+
+.rateButton:hover:not(:disabled) {
+    background: var(--bg-secondary);
+    color: var(--text-primary);
+}
+
+.rateButton[aria-pressed='true'] {
+    border-color: var(--accent);
+    box-shadow: inset 0 0 0 1px var(--accent);
+    background: var(--accent-bg);
+    color: var(--accent);
+}
+
+.rateButton:disabled {
+    cursor: not-allowed;
+    opacity: 0.5;
+}
+
+@media (pointer: coarse) {
+    .segButton,
+    .input,
+    .remove,
+    .rateButton {
+        min-height: 44px;
+    }
+
+    .rateButton,
+    .remove {
+        width: 44px;
+        height: 44px;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .segButton,
+    .save,
+    .add,
+    .remove,
+    .rateButton {
+        transition: none;
+    }
+}

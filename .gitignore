@@ -28,6 +28,9 @@ yarn-error.log*
 functions/node_modules/
 functions/lib/
 
+# Eksporty analiz do pilotażu (TT-11) zawierają tytuły i nazwy zamawiających
+analizy-*.csv
+
 # Dane firmy narzeczonej (raport Excel i zrzuty aplikacji), nie do repozytorium
 docs/App/
 

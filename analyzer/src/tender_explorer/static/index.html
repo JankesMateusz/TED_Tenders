@@ -1,0 +1,401 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tender Explorer</title>
+<style>
+  :root {
+    --bg: #f6f7f9; --card: #fff; --text: #1d2330; --muted: #5d6677; --line: #dde1e8; --accent: #2c5fd0;
+    --ok-bg: #dff3e4; --ok-fg: #14612b;
+    --no-bg: #e9ebef; --no-fg: #3d4452;
+    --chk-bg: #fff0c9; --chk-fg: #7a5200;
+    --err: #b3261e;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #14171d; --card: #1d222b; --text: #e8ebf1; --muted: #9aa3b4; --line: #323a48; --accent: #7aa2ff;
+      --ok-bg: #16391f; --ok-fg: #8fe0a6; --no-bg: #2a303b; --no-fg: #c4cad6; --chk-bg: #46350a; --chk-fg: #ffd78a; --err: #ff9b94; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 15px/1.5 system-ui, "Segoe UI", sans-serif; background: var(--bg); color: var(--text); }
+  header { background: var(--card); border-bottom: 1px solid var(--line); padding: 12px 24px; display: flex; gap: 24px; align-items: center; }
+  header h1 { font-size: 17px; margin: 0; }
+  nav button { background: none; border: 0; color: var(--muted); font: inherit; cursor: pointer; padding: 6px 10px; border-radius: 6px; }
+  nav button[aria-current="page"] { color: var(--text); background: var(--bg); font-weight: 600; }
+  main { max-width: 1050px; margin: 24px auto; padding: 0 24px; }
+  .note { background: var(--chk-bg); color: var(--chk-fg); padding: 8px 12px; border-radius: 8px; font-size: 13px; margin-bottom: 16px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 16px 20px; margin-bottom: 16px; }
+  .drop { border: 2px dashed var(--line); border-radius: 10px; padding: 28px; text-align: center; color: var(--muted); }
+  .drop.over { border-color: var(--accent); background: var(--bg); }
+  .drop strong { color: var(--text); }
+  button.primary { background: var(--accent); color: #fff; border: 0; border-radius: 8px; padding: 8px 16px; font: inherit; cursor: pointer; }
+  button.ghost { background: none; border: 1px solid var(--line); color: var(--text); border-radius: 8px; padding: 6px 12px; font: inherit; cursor: pointer; }
+  button.ghost.sel { border-color: var(--text); font-weight: 700; }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+  tr.row { cursor: pointer; } tr.row:hover { background: var(--bg); }
+  .badge { display: inline-block; padding: 2px 10px; border-radius: 999px; font-weight: 600; font-size: 13px; }
+  .badge.big { font-size: 18px; padding: 4px 16px; }
+  .WPISAC { background: var(--ok-bg); color: var(--ok-fg); }
+  .ODPUSCIC { background: var(--no-bg); color: var(--no-fg); }
+  .SPRAWDZ { background: var(--chk-bg); color: var(--chk-fg); }
+  .muted { color: var(--muted); font-size: 13px; }
+  .quote { color: var(--muted); font-size: 13px; font-style: italic; }
+  .filters { display: flex; gap: 12px; align-items: center; margin-bottom: 12px; flex-wrap: wrap; }
+  .filters label { font-size: 14px; }
+  .big { font-size: 22px; font-weight: 700; }
+  .hdr { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; flex-wrap: wrap; }
+  ul.reasons { margin: 8px 0 0; padding-left: 20px; }
+  ul.log { list-style: none; margin: 0; padding: 0; }
+  .ok { color: var(--ok-fg); } .skip { color: var(--chk-fg); } .err { color: var(--err); }
+  .fb { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  select, input[type=text], textarea { font: inherit; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--card); color: var(--text); }
+  button.small { padding: 2px 8px; font-size: 12px; }
+  button:disabled { opacity: .45; cursor: not-allowed; }
+  .acts { white-space: nowrap; }
+  .dec { white-space: nowrap; }
+  .dec button { border: 1px solid var(--line); background: none; color: var(--muted); border-radius: 6px; padding: 2px 8px; font: inherit; font-size: 12px; cursor: pointer; }
+  .dec button.sel { color: var(--text); font-weight: 700; border-color: var(--text); }
+  .dec .flag { display: block; font-size: 12px; margin-top: 2px; }
+  .dec .agree { color: var(--ok-fg); } .dec .differ { color: var(--chk-fg); font-weight: 600; }
+  .screen { display: none; } .screen.on { display: block; }
+  h2 { font-size: 16px; margin: 0 0 10px; }
+  .empty { color: var(--muted); padding: 12px 0; }
+  .item-quote { max-width: 420px; }
+  .tname { display: block; max-width: 340px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Tender Explorer <span class="muted">(POC)</span> <span id="modeBadge" class="muted" hidden></span></h1>
+  <nav aria-label="Główna nawigacja">
+    <button data-go="list" aria-current="page">Przetargi</button>
+    <button data-go="stats">Skuteczność</button>
+  </nav>
+</header>
+<main>
+
+<section class="screen on" id="list">
+  <div class="note">Tryb cienia: decyzja zawsze należy do człowieka. Werdykt systemu to podpowiedź.</div>
+  <div class="card">
+    <div class="drop" id="drop"><strong>Przeciągnij tu ZIP lub pliki przetargu</strong><br>albo
+      <button class="ghost" id="pick">wybierz z dysku</button>
+      <input type="file" id="file" multiple hidden>
+      <div class="muted" style="margin-top:6px">Obsługiwane: ZIP, PDF, DOCX, XLSX, XLS, DOC, ODT, TXT. Skany przechodzą przez OCR.</div></div>
+    <div id="uploadMsg" class="muted" style="margin-top:8px" aria-live="polite"></div>
+  </div>
+
+  <div class="card" id="progress" aria-live="polite" hidden></div>
+
+  <div class="card">
+    <div class="filters">
+      <label>Werdykt: <select id="fVerdict"><option value="">wszystkie</option><option>WPISAĆ</option><option>SPRAWDŹ</option><option>ODPUŚCIĆ</option></select></label>
+      <label><input type="checkbox" id="fShowSkipped" checked> pokaż odpuszczone</label>
+      <label><input type="checkbox" id="fShowExported"> pokaż wyeksportowane</label>
+      <label><input type="checkbox" id="fDiffer"> tylko takie, gdzie moja decyzja różni się od systemu</label>
+      <button class="ghost small" id="exportBtn" style="margin-left:auto" title="Kopiuje ocenione przetargi z notatkami do folderów próbek (docs/samples/holdout)">Wyeksportuj ocenione do próbek</button>
+      <input type="text" id="fText" placeholder="szukaj po nazwie…">
+    </div>
+    <table>
+      <thead><tr><th>Przetarg</th><th>Dodano</th><th>Werdykt systemu</th><th>Główny powód</th><th>Twoja decyzja</th><th></th></tr></thead>
+      <tbody id="rows"></tbody>
+    </table>
+    <div class="empty" id="noRows" hidden>Brak przetargów. Wgraj pierwszy powyżej.</div>
+  </div>
+</section>
+
+<section class="screen" id="detail"></section>
+
+<section class="screen" id="stats">
+  <div class="card" id="statsBody"></div>
+  <div class="card" id="usageBody"></div>
+</section>
+
+</main>
+<script>
+const VERDICTS = ['WPISAĆ', 'SPRAWDŹ', 'ODPUŚCIĆ'];
+const BADGE = {'WPISAĆ': 'WPISAC', 'SPRAWDŹ': 'SPRAWDZ', 'ODPUŚCIĆ': 'ODPUSCIC'};
+const SHORT = {'WPISAĆ': 'WPISAĆ', 'SPRAWDŹ': 'SPRAWDŹ', 'ODPUŚCIĆ': 'ODPUŚĆ'};
+let tenders = [];
+let detailId = null;
+let source = null;       // aktualne połączenie SSE panelu przebiegu
+
+const $ = id => document.getElementById(id);
+// Treści z dokumentów przetargowych są niezaufane – każda wartość z danych przechodzi przez esc().
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+const when = iso => new Date(iso).toLocaleString('pl-PL', {day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit'});
+const badge = (v, big = false) => v ? `<span class="badge ${BADGE[v]}${big ? ' big' : ''}">${esc(SHORT[v])}</span>` : '<span class="muted">–</span>';
+
+async function api(path, opts) {
+  const r = await fetch(path, opts);
+  if (!r.ok) throw new Error((await r.json().catch(() => ({}))).detail || r.statusText);
+  return r.status === 204 ? null : r.json();
+}
+
+function show(id) {
+  document.querySelectorAll('.screen').forEach(s => s.classList.toggle('on', s.id === id));
+  document.querySelectorAll('nav button').forEach(b => b.dataset.go === id ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'));
+  if (id === 'list') loadList();
+  if (id === 'stats') loadStats();
+  window.scrollTo(0, 0);
+}
+
+/* ---------- lista ---------- */
+function decisionCell(t) {
+  const h = t.human_decision;
+  const buttons = VERDICTS.map(v => `<button data-decide="${esc(v)}" class="${h === v ? 'sel' : ''}" aria-pressed="${h === v}">${esc(SHORT[v])}</button>`).join(' ');
+  let flag = '<span class="flag muted">nie oceniono</span>';
+  if (h) flag = h === t.verdict ? '<span class="flag agree">✔ zgodna z systemem</span>'
+                                : '<span class="flag differ">⚠ różni się od systemu</span>';
+  const exported = t.exported_at ? '<span class="flag muted">✔ wyeksportowano do próbek</span>' : '';
+  return buttons + flag + exported;
+}
+
+const isBusy = t => t.status === 'w kolejce' || t.status === 'w toku';
+function actionButtons(t) {
+  const off = isBusy(t) ? ' disabled title="Przetwarzanie trwa"' : '';
+  return `<button class="ghost small" data-rerun${off}>Ponów</button> <button class="ghost small" data-delete${off}>Usuń</button>`;
+}
+
+async function rerunTender(id) {
+  try {
+    await api(`/api/tenders/${id}/rerun`, {method: 'POST'});
+    show('list');
+    watch(id);
+  } catch (e) { alert('Nie udało się ponowić: ' + e.message); }
+}
+
+async function deleteTender(id) {
+  if (!confirm('Usunąć ten przetarg razem z Twoją decyzją i wgranymi plikami? Nie można tego cofnąć.')) return;
+  try {
+    await api(`/api/tenders/${id}`, {method: 'DELETE'});
+    show('list');
+  } catch (e) { alert('Nie udało się usunąć: ' + e.message); }
+}
+
+function statusCell(t, big = false) {
+  if (t.status === 'gotowe' && t.blind) return '<span class="muted" title="Tryb pilotażu: werdykt systemu pojawi się po zapisaniu Twojej decyzji">ukryty</span>';
+  if (t.status === 'gotowe') return badge(t.verdict, big);
+  if (t.status === 'błąd') return '<span class="err">błąd</span>';
+  return `<span class="muted">${esc(t.status)}…</span>`;
+}
+
+function renderList() {
+  const fv = $('fVerdict').value, showSkipped = $('fShowSkipped').checked, differ = $('fDiffer').checked, q = $('fText').value.trim().toLowerCase();
+  const showExported = $('fShowExported').checked;
+  const rows = tenders.filter(t =>
+    (showExported || !t.exported_at) &&
+    (!fv || t.verdict === fv) && (showSkipped || t.verdict !== 'ODPUŚCIĆ') &&
+    (!differ || (t.human_decision && t.human_decision !== t.verdict)) &&
+    (!q || t.name.toLowerCase().includes(q)));
+  $('rows').innerHTML = rows.map(t => `<tr class="row" data-id="${t.id}">
+    <td><span class="tname" title="${esc(t.name)}">${esc(t.name)}</span></td><td class="muted">${esc(when(t.created_at))}</td><td>${statusCell(t)}</td>
+    <td>${esc(t.main_reason || t.error || '')}</td><td class="dec">${decisionCell(t)}</td><td class="acts">${actionButtons(t)}</td></tr>`).join('');
+  $('noRows').hidden = rows.length > 0;
+}
+
+async function loadList() {
+  tenders = await api('/api/tenders');
+  renderList();
+  try {  // ile ocenionych przetargów czeka na eksport (na przycisku)
+    const plan = await api('/api/export');
+    $('exportBtn').textContent = 'Wyeksportuj ocenione do próbek' + (plan.items.length ? ` (${plan.items.length})` : '');
+  } catch (e) { /* przycisk działa bez licznika */ }
+}
+
+async function exportDecisions() {
+  try {
+    const plan = await api('/api/export');
+    if (!plan.items.length) return alert('Nic do wyeksportowania: ocenione przetargi są już wyeksportowane albo żaden nie ma jeszcze Twojej decyzji.');
+    const lines = plan.items.map(i => `#${i.id} ${i.name} → ${i.label}/${i.number}${i.differs ? '  (różni się od systemu)' : ''}${i.has_note ? '' : '  (bez notatki)'}`).join('\n');
+    const warn = plan.warnings.length ? `\n\nUwagi:\n${plan.warnings.join('\n')}` : '';
+    if (!confirm(`Wyeksportować ${plan.items.length} przetargów do folderu ${plan.target}?\n\n${lines}${warn}`)) return;
+    const r = await api('/api/export', {method: 'POST'});
+    alert(`Wyeksportowano: ${r.exported.length}.\nFoldery w ${plan.target}: ${r.exported.map(i => i.path).join(', ')}`);
+    loadList();
+  } catch (e) { alert('Eksport nie powiódł się: ' + e.message); }
+}
+$('exportBtn').addEventListener('click', exportDecisions);
+
+$('rows').addEventListener('click', async e => {
+  const tr = e.target.closest('tr.row'); if (!tr) return;
+  const id = Number(tr.dataset.id);
+  if (e.target.closest('[data-rerun]')) return rerunTender(id);
+  if (e.target.closest('[data-delete]')) return deleteTender(id);
+  const d = e.target.closest('[data-decide]');
+  if (d) {
+    const t = tenders.find(x => x.id === id);
+    await saveDecision(id, t.human_decision === d.dataset.decide ? null : d.dataset.decide, t.human_reason);
+    return loadList();
+  }
+  openDetail(id);
+});
+['fVerdict', 'fShowSkipped', 'fShowExported','fDiffer', 'fText'].forEach(id => $(id).addEventListener('input', renderList));
+
+function saveDecision(id, decision, reason) {
+  return api(`/api/tenders/${id}/decision`, {method: 'PUT', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({decision, reason})});
+}
+
+/* ---------- wgrywanie i przebieg ---------- */
+async function upload(fileList) {
+  if (!fileList.length) return;
+  const fd = new FormData();
+  for (const f of fileList) fd.append('files', f);
+  $('uploadMsg').textContent = `Wysyłam ${fileList.length} plik(ów)…`;
+  try {
+    const {id} = await api('/api/tenders', {method: 'POST', body: fd});
+    $('uploadMsg').textContent = '';
+    watch(id);
+    loadList();
+  } catch (e) {
+    $('uploadMsg').innerHTML = `<span class="err">Nie udało się wgrać: ${esc(e.message)}</span>`;
+  }
+}
+$('pick').onclick = () => $('file').click();
+$('file').onchange = e => { upload([...e.target.files]); e.target.value = ''; };
+const drop = $('drop');
+['dragenter', 'dragover'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.add('over'); }));
+['dragleave', 'drop'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.remove('over'); }));
+drop.addEventListener('drop', e => upload([...e.dataTransfer.files]));
+
+function watch(id) {
+  if (source) source.close();
+  const box = $('progress');
+  box.hidden = false;
+  box.innerHTML = '<h2>Przebieg analizy</h2><ul class="log" id="log"></ul>';
+  source = new EventSource(`/api/tenders/${id}/events`);
+  source.onmessage = e => {
+    const li = document.createElement('li');
+    li.textContent = '• ' + JSON.parse(e.data).message;
+    $('log').appendChild(li);
+  };
+  source.addEventListener('end', async () => {
+    source.close();
+    const t = await api(`/api/tenders/${id}`);
+    box.insertAdjacentHTML('beforeend', resultSummary(t));
+    loadList();
+  });
+}
+
+function itemsTable(items, withQuote) {
+  if (!items.length) return '<div class="empty">Nie wykryto pozycji z interesujących kategorii.</div>';
+  return `<table><thead><tr><th>Kategoria</th><th>Ilość</th><th>Część</th><th>Próg</th>${withQuote ? '<th>Dowód w dokumentach</th>' : ''}</tr></thead><tbody>` +
+    items.map(i => `<tr><td>${esc(i.category)}${i.bundled ? ' <span class="muted">(w zestawie, nie liczy się osobno)</span>' : ''}${i.option ? ' <span class="muted">(w prawie opcji – nie liczy się do progu)</span>' : ''}${i.quantity_conflict ? ' <span class="err">(sprzeczne ilości: ' + esc(i.quantity_conflict) + ')</span>' : ''}</td>
+      <td>${i.quantity ?? '<span class="skip">brak</span>'}</td><td>${esc(i.part)}</td><td>${i.threshold ?? '–'}</td>
+      ${withQuote ? `<td class="item-quote"><span class="quote">„${esc(i.quote)}”</span><br><span class="muted">${esc(i.source_file)}</span></td>` : ''}</tr>`).join('') +
+    '</tbody></table>';
+}
+
+function resultSummary(t) {
+  if (t.status === 'błąd') return `<p class="err">Analiza nie powiodła się: ${esc(t.error)}</p>`;
+  if (t.status === 'przerwane') return '<p class="skip">Analiza została przerwana (serwer zatrzymano). Użyj przycisku „Ponów”.</p>';
+  const r = t.result;
+  const verdictLine = t.blind ? '<span class="muted">Werdykt systemu pojawi się po zapisaniu Twojej decyzji.</span>'
+                              : `${badge(r.verdict)} <span class="muted">${esc(r.reasons.join(' · '))}</span>`;
+  return `<h2 style="margin-top:14px">Wykryty sprzęt</h2>${itemsTable(r.items, false)}
+    <div style="margin-top:10px">${verdictLine}</div>`;
+}
+
+/* ---------- szczegóły ---------- */
+function decisionCard(t) {
+  const buttons = VERDICTS.map(v => `<button class="ghost ${t.human_decision === v ? 'sel' : ''}" data-pick="${esc(v)}" aria-pressed="${t.human_decision === v}">${esc(SHORT[v])}</button>`).join('');
+  const exported = t.exported_at ? `✔ wyeksportowano do próbek (${esc(when(t.exported_at))})` : '';
+  return `<div class="card"><h2>Twoja decyzja i notatka</h2><div class="fb">${buttons}</div>
+    <textarea id="reason" rows="7" style="width:100%;margin-top:10px" aria-label="Notatka do przetargu"
+      placeholder="Notatka (opcjonalnie): co jest w przetargu i w których częściach, np. „Część 1: 10 × laptop Dell. Część 2: serwer backup, 1 szt.”, oraz powód decyzji.">${esc(t.human_reason || '')}</textarea>
+    <div class="fb" style="margin-top:8px"><button class="primary" id="saveDecision">Zapisz</button><span class="muted">${exported}</span></div>
+    <div class="muted" style="margin-top:8px">Wybierasz własną decyzję, a nie oceniasz system. Zgodność liczy się sama. Notatka trafia do pliku notatka.txt w próbce przy eksporcie i nie jest widoczna dla modelu.</div></div>`;
+}
+
+async function openDetail(id) {
+  detailId = id;
+  const t = await api(`/api/tenders/${id}`);
+  const r = t.result;
+  let body = '<p><button class="ghost" data-go="list">← Wróć do listy</button></p>';
+  body += `<div class="card"><div class="hdr"><div><div class="big">${esc(t.name)}</div>
+    <div class="muted">${r ? esc(r.procedure_type + ' · forma nabycia: ' + r.acquisition_form) + ' · ' : ''}dodano ${esc(when(t.created_at))}</div></div>
+    <div style="text-align:right">${statusCell(t, true)}<div style="margin-top:6px">${actionButtons(t)}</div>
+    ${r ? `<div class="muted" style="margin-top:4px">${r.seconds} s · tokeny ${r.usage.input_tokens}/${r.usage.output_tokens}${r.usage.cached ? ' (z cache)' : ''}</div>` : ''}</div></div>`;
+  if (r && t.blind) body += '<p class="muted">Tryb pilotażu: werdykt i uzasadnienie systemu pojawią się po zapisaniu Twojej decyzji.</p>';
+  else if (r) body += `<ul class="reasons">${r.reasons.map(x => `<li>${esc(x)}</li>`).join('')}</ul>`;
+  if (t.error) body += `<p class="err">${esc(t.error)}</p>`;
+  body += '</div>';
+  if (r) body += `<div class="card"><h2>Wykryte pozycje</h2>${itemsTable(r.items, true)}</div>`;
+  if (!isBusy(t)) body += decisionCard(t);  // także po błędzie analizy: człowiek może ocenić i wyeksportować przetarg
+  if (r) {
+    body += '<div class="card"><h2>Przeczytane i pominięte pliki</h2><table><thead><tr><th>Plik</th><th>Rola</th><th>Status</th></tr></thead><tbody>' +
+      r.files.map(f => `<tr><td>${esc(f.name)}</td><td>${esc(f.role)}</td><td class="${f.status === 'użyty' ? 'ok' : 'skip'}">${f.status === 'użyty' ? '✔ użyty' + (f.ocr ? ' (OCR)' : '') : '⚠ ' + esc(f.status) + (f.note ? ' – ' + esc(f.note) : '')}</td></tr>`).join('') +
+      `</tbody></table><div class="muted" style="margin-top:8px">${r.warnings.length ? 'Ostrzeżenia: ' + r.warnings.map(esc).join('; ') : 'Ostrzeżenia: brak.'}</div></div>`;
+  }
+  body += `<div class="card"><h2>Przebieg</h2><ul class="log">${t.events.map(e => `<li>• ${esc(e.message)}</li>`).join('')}</ul></div>`;
+  $('detail').innerHTML = body;
+  $('detail').dataset.chosen = t.human_decision || '';
+  $('detail').dataset.blind = t.blind ? '1' : '';
+  show('detail');
+}
+
+$('detail').addEventListener('click', async e => {
+  if (e.target.closest('[data-rerun]')) return rerunTender(detailId);
+  if (e.target.closest('[data-delete]')) return deleteTender(detailId);
+  const pick = e.target.closest('[data-pick]');
+  if (pick) {
+    const same = $('detail').dataset.chosen === pick.dataset.pick;
+    $('detail').dataset.chosen = same ? '' : pick.dataset.pick;
+    $('detail').querySelectorAll('[data-pick]').forEach(b => {
+      const on = b.dataset.pick === $('detail').dataset.chosen;
+      b.classList.toggle('sel', on);
+      b.setAttribute('aria-pressed', on);
+    });
+  }
+  if (e.target.id === 'saveDecision') {
+    if (!$('detail').dataset.chosen && $('reason').value.trim())
+      return alert('Wybierz decyzję (WPISAĆ / SPRAWDŹ / ODPUŚĆ) przed zapisem. Notatka bez decyzji nie trafi do eksportu.');
+    await saveDecision(detailId, $('detail').dataset.chosen || null, $('reason').value.trim() || null);
+    if ($('detail').dataset.blind) return openDetail(detailId);  // odsłania werdykt systemu po zapisaniu decyzji
+    e.target.textContent = 'Zapisano ✔';
+  }
+});
+
+/* ---------- skuteczność ---------- */
+async function loadStats() {
+  const s = await api('/api/stats');
+  const pct = (n, d) => d ? ` (${Math.round(100 * n / d)}%)` : '';
+  $('statsBody').innerHTML = `<h2>Porównanie systemu z Twoimi decyzjami</h2>
+    <table><thead><tr><th>Przetargów łącznie</th><th>Ocenionych przez Ciebie</th><th>Zgodne</th><th>Fałszywe ODPUŚĆ</th><th>Fałszywe WPISAĆ</th><th>SPRAWDŹ systemu</th></tr></thead>
+    <tbody><tr><td>${s.tenders_total}</td><td>${s.decided}</td><td>${s.agree}${pct(s.agree, s.decided)}</td>
+    <td><strong>${s.false_skip}</strong></td><td>${s.false_enter}</td><td>${s.system_check}${pct(s.system_check, s.decided)}</td></tr></tbody></table>
+    <p class="muted">Najważniejsza liczba to „Fałszywe ODPUŚĆ" – przetargi, które system odpuścił, a według Twojej decyzji należało wpisać lub sprawdzić. Cel: 0.</p>`;
+  loadUsage();
+}
+
+/* ---------- zużycie modelu ---------- */
+const fmtCost = p => p.unpriced_requests && !p.cost_usd ? 'brak cennika'
+  : `~$${p.cost_usd.toFixed(2)}${p.unpriced_requests ? ' + zapytania bez cennika' : ''}`;
+async function loadUsage() {
+  const u = await api('/api/usage');
+  const row = (label, p) => `<tr><td>${label}</td><td>${p.requests}</td><td>${p.input.toLocaleString('pl')}</td>
+    <td>${p.output.toLocaleString('pl')}</td><td>${fmtCost(p)}</td></tr>`;
+  const budget = u.monthly_budget_usd;
+  const bar = budget ? `<div style="background:rgba(128,128,128,.3);border-radius:4px;height:10px;margin:8px 0 2px">
+      <div style="width:${Math.min(100, 100 * u.month.cost_usd / budget)}%;height:10px;border-radius:4px;background:${u.month.cost_usd > budget ? '#dc2626' : '#2563eb'}"></div></div>
+      <div class="muted">Ten miesiąc: ~$${u.month.cost_usd.toFixed(2)} z budżetu $${budget.toFixed(2)}</div>` : '';
+  $('usageBody').innerHTML = `<h2>Zużycie modelu</h2>
+    <table><thead><tr><th>Okres</th><th>Zapytania do API</th><th>Tokeny wejścia</th><th>Tokeny wyjścia (z rozumowaniem)</th><th>Szacowany koszt</th></tr></thead>
+    <tbody>${row('Dziś', u.today)}${row('Ten miesiąc', u.month)}${row('Łącznie', u.total)}</tbody></table>${bar}
+    <p class="muted">Liczą się tylko zapytania, które naprawdę poszły do modelu (odpowiedzi z cache są darmowe), także ze skryptów. Koszt to szacunek wg cennika płatnego planu; na darmowym planie nic nie płacisz. API nie podaje pozostałego limitu planu, więc go tu nie widać (sprawdzisz go w AI Studio).</p>`;
+}
+
+document.addEventListener('click', e => {
+  const el = e.target.closest('[data-go]');
+  if (el) show(el.dataset.go);
+});
+// Widoczny tryb pracy: w trybie ślepym werdykt systemu jest ukryty do zapisania Twojej decyzji.
+api('/api/mode').then(m => {
+  $('modeBadge').textContent = m.blind ? '· tryb ślepy: werdykt ukryty' : '· werdykt widoczny';
+  $('modeBadge').hidden = false;
+}).catch(() => {});
+loadList();
+</script>
+</body>
+</html>
