@@ -1,6 +1,6 @@
 import { CpvPreferences } from './cpvMatcher';
 
-/** Limit wpisów na listę; ten sam co w regułach Firestore (userCpv). */
+/** Limit wpisów na listę; ten sam co w regułach Firestore (settings/cpv). */
 export const MAX_CPV_NODES = 500;
 
 export type CpvNodeChoice = 'include' | 'exclude' | 'inherit';

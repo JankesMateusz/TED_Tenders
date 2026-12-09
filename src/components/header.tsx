@@ -149,12 +149,12 @@ const Header: React.FC<HeaderProps> = ({
                     className={styles.switchToggle}
                     onClick={isFiltered ? onAllTendersClick : onFilterClick}
                     disabled={isLoading}
-                    title={isFiltered ? (isCustomized ? "Pokazuję tylko ogłoszenia z Twoimi kodami CPV (domyślne IT z Twoimi zmianami)" : "Pokazuję tylko ogłoszenia z kodami CPV z branży IT") : "Pokazuję wszystkie ogłoszenia, także spoza wybranych kodów CPV"}
+                    title={isFiltered ? (isCustomized ? "Pokazuję tylko ogłoszenia z naszymi kodami CPV (domyślne IT ze zmianami zespołu)" : "Pokazuję tylko ogłoszenia z kodami CPV z branży IT") : "Pokazuję wszystkie ogłoszenia, także spoza wybranych kodów CPV"}
                 >
                     <span className={styles.switchTrack} aria-hidden="true">
                         <span className={styles.switchThumb} />
                     </span>
-                    {isCustomized ? "Moje CPV" : "Tylko IT"}
+                    {isCustomized ? "Nasze CPV" : "Tylko IT"}
                 </button>
                 <DatePopover
                     startDate={startDate}

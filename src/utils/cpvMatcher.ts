@@ -1,7 +1,7 @@
 import { isItRelatedCpv, normalizeCpv } from './cpvFilter';
 
 /**
- * Własne kody CPV użytkownika. Wpisy to „węzły” drzewa CPV: prefiks 2–8 cyfr bez końcowych zer
+ * Wspólne zmiany kodów CPV zespołu. Wpisy to „węzły” drzewa CPV: prefiks 2–8 cyfr bez końcowych zer
  * (np. "30" dział, "3021" klasa, "30213" kategoria), więc jeden wpis obejmuje całą gałąź.
  */
 export interface CpvPreferences {
@@ -25,8 +25,8 @@ export const toCpvNode = (code: string): string | null => {
 };
 
 /**
- * Czy przetarg z tym kodem mieści się w „moich CPV”.
- * Wygrywa najdłuższy pasujący prefiks spośród wpisów użytkownika (dodane / odjęte); przy tym samym prefiksie
+ * Czy przetarg z tym kodem mieści się w „naszych CPV”.
+ * Wygrywa najdłuższy pasujący prefiks spośród wpisów zespołu (dodane / odjęte); przy tym samym prefiksie
  * w obu listach wygrywa „odjęte”. Bez pasującego wpisu decyduje zbiór domyślny (kody IT).
  */
 export const createCpvMatcher = (preferences: CpvPreferences = EMPTY_CPV_PREFERENCES): CpvMatcher => {

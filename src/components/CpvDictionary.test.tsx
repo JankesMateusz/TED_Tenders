@@ -11,12 +11,15 @@ const mockSetNodeChoice = jest.fn((node: string, choice: 'include' | 'exclude' |
     mockPreferences = jest.requireActual('../utils/cpvPreferences').setCpvNodeChoice(mockPreferences, node, choice);
 });
 
+let mockCanEdit = true;
+
 jest.mock('../context/CpvPreferencesContext', () => ({
     useCpvPreferences: () => ({
         preferences: mockPreferences,
         matchesCpv: jest.requireActual('../utils/cpvMatcher').createCpvMatcher(mockPreferences),
         isCustomized: mockPreferences.added.length + mockPreferences.removed.length > 0,
-        canCustomize: true,
+        canEdit: mockCanEdit,
+        lastChange: null,
         setNodeChoice: mockSetNodeChoice,
         resetToDefault: jest.fn(),
         error: null
@@ -26,9 +29,17 @@ jest.mock('../context/CpvPreferencesContext', () => ({
 beforeEach(() => {
     mockPreferences = { added: [], removed: [] };
     mockSetNodeChoice.mockClear();
+    mockCanEdit = true;
 });
 
 describe('CpvDictionary', () => {
+    it('bez uprawnień administratora lista jest tylko do odczytu', async () => {
+        mockCanEdit = false;
+        render(<CpvDictionary />);
+        expect(await screen.findByLabelText(/^45000000/)).toBeDisabled();
+        expect(screen.getByText(/Listę edytuje administrator/)).toBeInTheDocument();
+    });
+
     it('wczytuje słownik i pokazuje działy', async () => {
         render(<CpvDictionary />);
         expect(await screen.findByLabelText(/^45000000 Roboty budowlane/)).toBeInTheDocument();

@@ -378,7 +378,7 @@ describe('filtr po dokumentach', () => {
     });
 });
 
-describe('filtr „moje CPV”', () => {
+describe('filtr „nasze CPV”', () => {
     const withCpv = (id: string, cpvCodes: string[]): Tender => ({ ...tender(id), cpvCodes });
     const list = [withCpv('it', ['30213000-5']), withCpv('build', ['45233120-6']), withCpv('mixed', ['45000000', '48820000'])];
     const options = {

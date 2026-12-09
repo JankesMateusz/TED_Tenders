@@ -15,7 +15,7 @@ interface RowProps {
 }
 
 const CpvRow: React.FC<RowProps> = ({ entry, tree, expanded, onToggleExpand, showPath }) => {
-    const { preferences, matchesCpv, canCustomize, setNodeChoice } = useCpvPreferences();
+    const { preferences, matchesCpv, canEdit, setNodeChoice } = useCpvPreferences();
     const coverage = useMemo(() => getBranchCoverage(tree, entry.node, matchesCpv), [tree, entry.node, matchesCpv]);
     const choice = getCpvNodeChoice(preferences, entry.node);
     const isOpen = !showPath && expanded.has(entry.node);
@@ -47,7 +47,7 @@ const CpvRow: React.FC<RowProps> = ({ entry, tree, expanded, onToggleExpand, sho
                     type="checkbox"
                     className={styles.checkbox}
                     checked={coverage === 'all'}
-                    disabled={!canCustomize}
+                    disabled={!canEdit}
                     aria-label={`${entry.code} ${entry.name}`}
                     onChange={() => setNodeChoice(entry.node, coverage === 'all' ? 'exclude' : 'include')}
                 />
@@ -57,7 +57,7 @@ const CpvRow: React.FC<RowProps> = ({ entry, tree, expanded, onToggleExpand, sho
                         {IT_CPV_CODES[entry.code] && <span className={styles.badge}>domyślny IT</span>}
                         {choice !== 'inherit' && (
                             <span className={`${styles.badge} ${styles.badgeChanged}`}>
-                                {choice === 'include' ? 'dodany przez Ciebie' : 'odjęty przez Ciebie'}
+                                {choice === 'include' ? 'dodany' : 'odjęty'}
                             </span>
                         )}
                     </span>
@@ -66,7 +66,7 @@ const CpvRow: React.FC<RowProps> = ({ entry, tree, expanded, onToggleExpand, sho
                         <span className={styles.path}>{getAncestorNames(tree, entry.node).join(' › ')}</span>
                     )}
                 </span>
-                {choice !== 'inherit' && (
+                {canEdit && choice !== 'inherit' && (
                     <button type="button" className={styles.undo} onClick={() => setNodeChoice(entry.node, 'inherit')}>
                         Cofnij
                     </button>
@@ -83,9 +83,9 @@ const CpvRow: React.FC<RowProps> = ({ entry, tree, expanded, onToggleExpand, sho
     );
 };
 
-/** Słownik CPV: drzewo i wyszukiwarka z zaznaczaniem kodów, które użytkownik chce widzieć (domyślnie kody IT). */
+/** Słownik CPV: drzewo i wyszukiwarka z zaznaczaniem kodów, które zespół chce widzieć (domyślnie kody IT). */
 const CpvDictionary: React.FC = () => {
-    const { preferences, isCustomized, canCustomize, resetToDefault, error } = useCpvPreferences();
+    const { preferences, isCustomized, canEdit, lastChange, resetToDefault, error } = useCpvPreferences();
     const [tree, setTree] = useState<CpvTree | null>(null);
     const [loadFailed, setLoadFailed] = useState(false);
     const [query, setQuery] = useState('');
@@ -120,19 +120,24 @@ const CpvDictionary: React.FC = () => {
         <section className={styles.section} aria-labelledby="cpv-dictionary-title">
             <h3 id="cpv-dictionary-title" style={{ margin: 0 }}>Słownik CPV</h3>
             <p className={styles.intro}>
-                Zaznacz kody, które mają należeć do „Moich CPV”. Domyślnie są to kody branży IT; możesz dodać lub odjąć
-                pojedyncze kody albo całe gałęzie. Wybór dla gałęzi nadpisuje wcześniejsze wyjątki w jej wnętrzu.
+                Zaznacz kody, które mają należeć do „Naszych CPV”. Lista jest wspólna dla całego zespołu. Domyślnie
+                są to kody branży IT; można dodać lub odjąć pojedyncze kody albo całe gałęzie. Wybór dla gałęzi nadpisuje wcześniejsze wyjątki w jej wnętrzu.
             </p>
-            {!canCustomize && <p className={styles.hint}>Zaloguj się na swoje konto, aby ustawić własne kody CPV.</p>}
+            {!canEdit && <p className={styles.hint}>Listę edytuje administrator. Możesz ją przeglądać.</p>}
             {error && <p className={styles.error} role="alert">{error}</p>}
             <div className={styles.summary}>
                 <span>
                     Zmiany względem domyślnych: dodane {preferences.added.length}, odjęte {preferences.removed.length}
                 </span>
-                <button type="button" className={styles.undo} disabled={!isCustomized || !canCustomize} onClick={resetToDefault}>
+                <button type="button" className={styles.undo} disabled={!isCustomized || !canEdit} onClick={resetToDefault}>
                     Przywróć domyślne
                 </button>
             </div>
+            {lastChange && (
+                <p className={styles.hint}>
+                    Ostatnia zmiana: {lastChange.email}, {lastChange.at.toLocaleString('pl-PL', { dateStyle: 'short', timeStyle: 'short' })}
+                </p>
+            )}
             <input
                 type="search"
                 className={styles.search}

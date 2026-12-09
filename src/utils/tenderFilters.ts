@@ -31,7 +31,7 @@ interface FilterOptions {
     /** Kategoria CPV wybrana w statystykach (nie jest zapamiętywana w przeglądarce); brak lub null oznacza brak filtra. */
     selectedCpvCategory?: CpvCategoryKey | null;
     isFiltered: boolean;
-    /** Predykat „moich CPV” (zbiór domyślny + wpisy użytkownika); brak oznacza sam zbiór domyślny IT. */
+    /** Predykat „naszych CPV” (zbiór domyślny + zmiany zespołu); brak oznacza sam zbiór domyślny IT. */
     matchesCpv?: (code: string) => boolean;
     searchQuery: string;
     statusFilters: StatusFilters;

@@ -49,7 +49,7 @@ export const buildCpvTree = (dictionary: Record<string, string>): CpvTree => {
     return { nodes, roots };
 };
 
-/** Czy wszystkie, część czy żaden z kodów gałęzi (węzeł i potomkowie) mieści się w „moich CPV”. */
+/** Czy wszystkie, część czy żaden z kodów gałęzi (węzeł i potomkowie) mieści się w „naszych CPV”. */
 export const getBranchCoverage = (
     tree: CpvTree,
     node: string,

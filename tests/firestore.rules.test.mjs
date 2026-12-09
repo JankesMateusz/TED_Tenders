@@ -498,54 +498,54 @@ describe('labelSnapshots', () => {
     });
 });
 
-describe('userCpv (własne kody CPV)', () => {
-    const member = (uid = 'member1') => dbFor(uid, { role: 'member' });
+describe('settings/cpv (wspólna lista kodów CPV)', () => {
+    const admin = () => dbFor('admin1', { role: 'admin', email: 'admin@example.com' });
+    const member = () => dbFor('member1', { role: 'member', email: 'member@example.com' });
     const anonymous = () => dbFor('anon1', { firebase: { sign_in_provider: 'anonymous' } });
-    const valid = () => ({ added: ['45', '30213'], removed: ['3021'], updatedAt: serverTimestamp() });
+    const valid = () => ({
+        added: ['45', '30213'], removed: ['3021'],
+        updatedBy: 'admin1', updatedByEmail: 'admin@example.com', updatedAt: serverTimestamp()
+    });
+    const save = (db, data = valid()) => setDoc(doc(db, 'settings/cpv'), data);
 
-    it('właściciel zapisuje i czyta własne preferencje', async () => {
-        await assertSucceeds(setDoc(doc(member(), 'userCpv/member1'), valid()));
-        await assertSucceeds(getDoc(doc(member(), 'userCpv/member1')));
+    it('administrator zapisuje, a czytają wszyscy zalogowani, także gość', async () => {
+        await assertSucceeds(save(admin()));
+        await assertSucceeds(getDoc(doc(member(), 'settings/cpv')));
+        await assertSucceeds(getDoc(doc(anonymous(), 'settings/cpv')));
+    });
+
+    it('niezalogowany nie czyta', async () => {
+        await assertFails(getDoc(doc(env.unauthenticatedContext().firestore(), 'settings/cpv')));
+    });
+
+    it('członek i gość nie zapisują', async () => {
+        await assertFails(save(member(), { ...valid(), updatedBy: 'member1', updatedByEmail: 'member@example.com' }));
+        await assertFails(save(anonymous(), { ...valid(), updatedBy: 'anon1', updatedByEmail: '' }));
     });
 
     it('puste listy są poprawne', async () => {
-        await assertSucceeds(setDoc(doc(member(), 'userCpv/member1'), { added: [], removed: [], updatedAt: serverTimestamp() }));
+        await assertSucceeds(save(admin(), { ...valid(), added: [], removed: [] }));
     });
 
-    it('nie czyta ani nie zapisuje cudzych preferencji', async () => {
-        await assertFails(setDoc(doc(member(), 'userCpv/member2'), valid()));
-        await assertFails(getDoc(doc(member(), 'userCpv/member2')));
-    });
-
-    it('nawet admin nie zapisuje cudzych preferencji', async () => {
-        await assertFails(setDoc(doc(dbFor('admin1', { role: 'admin' }), 'userCpv/member1'), valid()));
-    });
-
-    it('niezalogowany i gość anonimowy nie mają dostępu', async () => {
-        await assertFails(setDoc(doc(env.unauthenticatedContext().firestore(), 'userCpv/member1'), valid()));
-        await assertFails(setDoc(doc(anonymous(), 'userCpv/anon1'), valid()));
-        await assertFails(getDoc(doc(anonymous(), 'userCpv/anon1')));
-    });
-
-    it('odrzuca złe formaty węzłów', async () => {
+    it('odrzuca złe formaty węzłów i zbyt długą listę', async () => {
         for (const bad of [['4'], ['123456789'], ['45a'], ['45,30'], ['']]) {
-            await assertFails(setDoc(doc(member(), 'userCpv/member1'), { ...valid(), added: bad }));
+            await assertFails(save(admin(), { ...valid(), added: bad }));
         }
-    });
-
-    it('odrzuca zbyt długą listę', async () => {
         const many = Array.from({ length: 501 }, (_, index) => String(10000 + index));
-        await assertFails(setDoc(doc(member(), 'userCpv/member1'), { ...valid(), removed: many }));
+        await assertFails(save(admin(), { ...valid(), removed: many }));
     });
 
-    it('odrzuca dodatkowe pola, brak pól i czas klienta', async () => {
-        await assertFails(setDoc(doc(member(), 'userCpv/member1'), { ...valid(), extra: 1 }));
-        await assertFails(setDoc(doc(member(), 'userCpv/member1'), { added: [], updatedAt: serverTimestamp() }));
-        await assertFails(setDoc(doc(member(), 'userCpv/member1'), { ...valid(), updatedAt: Timestamp.fromMillis(1) }));
+    it('odrzuca dodatkowe i brakujące pola, cudzy podpis i czas klienta', async () => {
+        const { updatedBy, ...unsigned } = valid();
+        await assertFails(save(admin(), { ...valid(), extra: 1 }));
+        await assertFails(save(admin(), unsigned));
+        await assertFails(save(admin(), { ...valid(), updatedBy: 'member1' }));
+        await assertFails(save(admin(), { ...valid(), updatedByEmail: 'inny@example.com' }));
+        await assertFails(save(admin(), { ...valid(), updatedAt: Timestamp.fromMillis(1) }));
     });
 
     it('nie usuwa dokumentu', async () => {
-        await assertSucceeds(setDoc(doc(member(), 'userCpv/member1'), valid()));
-        await assertFails(deleteDoc(doc(member(), 'userCpv/member1')));
+        await assertSucceeds(save(admin()));
+        await assertFails(deleteDoc(doc(admin(), 'settings/cpv')));
     });
 });

@@ -134,7 +134,7 @@ export const calculateStatistics = (
             });
         }
 
-        // Top CPV: tylko kody z „moich CPV”; kod powtórzony w jednym przetargu liczy się raz
+        // Top CPV: tylko kody z „naszych CPV”; kod powtórzony w jednym przetargu liczy się raz
         new Set(tender.cpvCodes.filter(matchesCpv).map(normalizeCpv)).forEach(code => {
             cpvMap.set(code, (cpvMap.get(code) || 0) + 1);
         });
