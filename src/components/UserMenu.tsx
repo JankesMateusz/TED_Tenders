@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { useOnlineUsers, useReportPresence } from '../hooks/usePresence';
+import CommentBell from './CommentBell';
 import UserPanel from './UserPanel';
 import LoginScreen from './LoginScreen';
 import styles from './Header.module.css';
@@ -20,6 +21,7 @@ const UserMenu: React.FC = () => {
     return (
         <div className={styles.userMenu}>
             {!isGuest && <span className={styles.userEmail} title={user?.email ?? undefined}>{user?.email}</span>}
+            <CommentBell />
             {!isGuest && (
                 <button
                     className={styles.button}
