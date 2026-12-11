@@ -2,12 +2,13 @@ import React, { useEffect, useState } from 'react';
 import { useAuth } from '../context/AuthContext';
 import type { OnlineEntry } from '../hooks/usePresence';
 import AdminPanel from './AdminPanel';
+import UsersPanel from './UsersPanel';
 import CpvDictionary from './CpvDictionary';
 import styles from './UserPanel.module.css';
 
-type TabKey = 'cpv' | 'users';
+type TabKey = 'cpv' | 'users' | 'admin';
 
-/** Panel użytkownika: Słownik CPV dla każdego, a dla administratora także zakładka „Użytkownicy”. */
+/** Panel użytkownika: Słownik CPV dla każdego, a dla administratora także „Użytkownicy” i „Administracja”. */
 const UserPanel: React.FC<{ online: OnlineEntry[]; onClose: () => void }> = ({ online, onClose }) => {
     const { role } = useAuth();
     const isAdmin = role === 'admin';
@@ -25,7 +26,12 @@ const UserPanel: React.FC<{ online: OnlineEntry[]; onClose: () => void }> = ({ o
 
     const tabs: { key: TabKey; label: string }[] = [
         { key: 'cpv', label: 'Słownik CPV' },
-        ...(isAdmin ? [{ key: 'users' as const, label: `Użytkownicy (${online.length} online)` }] : [])
+        ...(isAdmin
+            ? [
+                { key: 'users' as const, label: `Użytkownicy (${online.length} online)` },
+                { key: 'admin' as const, label: 'Administracja' }
+            ]
+            : [])
     ];
 
     const select = (key: TabKey) => {
@@ -69,7 +75,13 @@ const UserPanel: React.FC<{ online: OnlineEntry[]; onClose: () => void }> = ({ o
                 </div>
                 {tabs.map(({ key }) => (
                     <div key={key} id={`user-panel-${key}`} role="tabpanel" aria-labelledby={`user-panel-tab-${key}`} hidden={activeTab !== key}>
-                        {visited.includes(key) && (key === 'cpv' ? <CpvDictionary /> : <AdminPanel online={online} />)}
+                        {visited.includes(key) && (
+                            <>
+                                {key === 'cpv' && <CpvDictionary />}
+                                {key === 'users' && <UsersPanel online={online} />}
+                                {key === 'admin' && <AdminPanel />}
+                            </>
+                        )}
                     </div>
                 ))}
             </div>

@@ -1,6 +1,6 @@
 import { UserRecord, getAuth } from 'firebase-admin/auth';
 import { FieldValue, getFirestore } from 'firebase-admin/firestore';
-import { HttpsError, onCall } from 'firebase-functions/v2/https';
+import { CallableRequest, HttpsError, onCall } from 'firebase-functions/v2/https';
 import { REGION, Role, requireAdmin } from './access';
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -23,6 +23,7 @@ export interface UserStatus {
   email: string;
   role: Role;
   status: ActivationStatus;
+  disabled: boolean;
   createdAt: string | null;
   lastSignInAt: string | null;
 }
@@ -43,6 +44,7 @@ const toStatus = (user: UserRecord): UserStatus | null => {
     email: user.email,
     role,
     status,
+    disabled: user.disabled,
     createdAt: user.metadata.creationTime || null,
     lastSignInAt: lastSignIn,
   };
@@ -85,6 +87,9 @@ export const inviteUser = onCall({ region: REGION }, async (request) => {
   }
 
   const { user, isNew } = await findOrCreateUser(email);
+  if (user.disabled) {
+    throw new HttpsError('failed-precondition', 'To konto jest wyłączone. Najpierw je włącz.');
+  }
 
   const currentRole = user.customClaims?.role as Role | undefined;
   const role: Role = currentRole ?? 'member';
@@ -101,4 +106,68 @@ export const inviteUser = onCall({ region: REGION }, async (request) => {
 
   const link = await getAuth().generatePasswordResetLink(email);
   return { email, role, link };
+});
+
+/**
+ * Wspólne warunki zmian w cudzym koncie. Token zachowuje starą rolę do godziny, więc uprawnienia wykonującego
+ * sprawdzamy w Auth. Własnego konta nie można zmienić, dzięki czemu zawsze zostaje co najmniej jeden administrator.
+ */
+const requireManagedUser = async (request: CallableRequest): Promise<UserRecord> => {
+  const adminUid = requireAdmin(request);
+  const caller = await getAuth().getUser(adminUid);
+  if (caller.disabled || caller.customClaims?.role !== 'admin') {
+    throw new HttpsError('permission-denied', 'Ta operacja wymaga uprawnień administratora.');
+  }
+
+  const uid = request.data?.uid;
+  if (typeof uid !== 'string' || !uid) {
+    throw new HttpsError('invalid-argument', 'Brak identyfikatora użytkownika.');
+  }
+  if (uid === adminUid) {
+    throw new HttpsError('failed-precondition', 'Nie można zmienić własnego konta.');
+  }
+
+  let target: UserRecord;
+  try {
+    target = await getAuth().getUser(uid);
+  } catch (error: any) {
+    if (error?.code === 'auth/user-not-found') {
+      throw new HttpsError('not-found', 'Nie ma takiego użytkownika.');
+    }
+    throw error;
+  }
+  if (!target.customClaims?.role) {
+    throw new HttpsError('failed-precondition', 'To konto nie należy do zespołu.');
+  }
+  return target;
+};
+
+/** Nadaje lub odbiera rolę administratora (tylko dla admina). */
+export const setUserRole = onCall({ region: REGION }, async (request) => {
+  const target = await requireManagedUser(request);
+  const role = request.data?.role;
+  if (role !== 'admin' && role !== 'member') {
+    throw new HttpsError('invalid-argument', 'Nieznana rola.');
+  }
+
+  await getAuth().setCustomUserClaims(target.uid, { ...target.customClaims, role });
+  // Unieważnia sesję, żeby stara rola nie była odnawiana
+  await getAuth().revokeRefreshTokens(target.uid);
+  await getFirestore().doc(`users/${target.uid}`).set({ role }, { merge: true });
+  return { uid: target.uid, role };
+});
+
+/** Wyłącza lub przywraca konto (tylko dla admina). Wyłączone konto nie może się zalogować. */
+export const setUserDisabled = onCall({ region: REGION }, async (request) => {
+  const target = await requireManagedUser(request);
+  const disabled = request.data?.disabled;
+  if (typeof disabled !== 'boolean') {
+    throw new HttpsError('invalid-argument', 'Brak informacji, czy konto wyłączyć.');
+  }
+
+  await getAuth().updateUser(target.uid, { disabled });
+  if (disabled) {
+    await getAuth().revokeRefreshTokens(target.uid);
+  }
+  return { uid: target.uid, disabled };
 });
