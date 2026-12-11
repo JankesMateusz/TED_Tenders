@@ -6,7 +6,8 @@ import UserPanel from './UserPanel';
 let mockRole = 'admin';
 jest.mock('../context/AuthContext', () => ({ useAuth: () => ({ role: mockRole }) }));
 jest.mock('./CpvDictionary', () => () => <input aria-label="słownik" />);
-jest.mock('./AdminPanel', () => () => <p>lista użytkowników</p>);
+jest.mock('./UsersPanel', () => () => <p>lista użytkowników</p>);
+jest.mock('./AdminPanel', () => () => <p>narzędzia</p>);
 
 beforeEach(() => {
     mockRole = 'admin';
@@ -21,6 +22,12 @@ describe('UserPanel', () => {
         expect(screen.getByText('lista użytkowników')).toBeVisible();
         fireEvent.click(screen.getByRole('tab', { name: 'Słownik CPV' }));
         expect(screen.getByLabelText('słownik')).toHaveValue('serwery');
+    });
+
+    it('narzędzia są w osobnej zakładce', () => {
+        render(<UserPanel online={[]} onClose={jest.fn()} />);
+        fireEvent.click(screen.getByRole('tab', { name: 'Administracja' }));
+        expect(screen.getByText('narzędzia')).toBeVisible();
     });
 
     it('strzałki zmieniają zakładkę', () => {

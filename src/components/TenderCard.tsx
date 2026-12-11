@@ -142,6 +142,7 @@ const TenderCard: React.FC<Props> = ({ tender, cpvCodes, canSetStatus, comments,
         <li
             ref={cardRef}
             data-tender-card=""
+            data-tender-id={tender.id}
             tabIndex={-1}
             aria-label={tender.title}
             onClick={(event) => onActivate(tender.id, !isInteractiveTarget(event.target))}

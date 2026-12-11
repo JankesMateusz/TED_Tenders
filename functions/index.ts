@@ -4,7 +4,7 @@ import { initializeApp } from 'firebase-admin/app';
 
 initializeApp();
 
-export { inviteUser, listUsersStatus } from './users';
+export { inviteUser, listUsersStatus, setUserDisabled, setUserRole } from './users';
 export { refreshTenders, scheduledBazaRefresh, scheduledRefresh, scheduledRefreshFinalize } from './tenders/refresh';
 export { snapshotLabelOnStatusChange } from './labels/labelSnapshot';
 export { resolveDocumentsCallable as resolveDocuments } from './analysis/resolveCallable';

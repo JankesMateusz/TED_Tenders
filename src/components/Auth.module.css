@@ -193,3 +193,16 @@
 .role {
     color: var(--text-secondary);
 }
+
+.userActions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 8px;
+}
+
+.userBarButton:disabled {
+    opacity: 0.5;
+    cursor: default;
+}
