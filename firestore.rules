@@ -178,13 +178,19 @@ service cloud.firestore {
       allow write: if false;
     }
 
-    // Stan użytkownika: moment ostatniej wizyty (`lastSeenAt`, czas serwera), od którego liczymy podsumowanie.
-    // Każdy zapisuje i czyta tylko własny dokument.
+    // Stan użytkownika: ostatnia wizyta (`lastSeenAt`, od niej liczymy podsumowanie) i ostatnie otwarcie dzwonka
+    // z komentarzami (`commentsReadAt`). Każdy zapisuje i czyta tylko własny dokument, zmieniane pola to czas serwera.
     match /userState/{uid} {
+      function serverTimeIfChanged(field) {
+        let data = request.resource.data;
+        let changed = resource == null ? data.keys().toSet() : data.diff(resource.data).affectedKeys();
+        return !changed.hasAny([field]) || !(field in data) || data[field] == request.time;
+      }
       allow read: if hasRole() && request.auth.uid == uid;
       allow create, update: if hasRole() && request.auth.uid == uid
-        && request.resource.data.keys().hasOnly(['lastSeenAt'])
-        && request.resource.data.lastSeenAt == request.time;
+        && request.resource.data.keys().hasOnly(['lastSeenAt', 'commentsReadAt'])
+        && serverTimeIfChanged('lastSeenAt')
+        && serverTimeIfChanged('commentsReadAt');
       allow delete: if false;
     }
 

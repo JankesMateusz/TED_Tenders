@@ -30,7 +30,7 @@ export const useAwaySummary = (): { summary: AwaySummary | null; since: Date | n
         let checking = false;
 
         const markSeen = () =>
-            setDoc(stateRef, { lastSeenAt: serverTimestamp() }).catch((error) =>
+            setDoc(stateRef, { lastSeenAt: serverTimestamp() }, { merge: true }).catch((error) =>
                 console.warn('Zapis ostatniej wizyty nie powiódł się:', error)
             );
 

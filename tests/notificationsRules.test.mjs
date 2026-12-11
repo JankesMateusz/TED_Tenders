@@ -50,3 +50,18 @@ describe('userState', () => {
         await assertFails(setDoc(doc(dbFor('u2'), 'userState/u1'), { lastSeenAt: serverTimestamp() }));
     });
 });
+
+describe('userState: przeczytane komentarze', () => {
+    const state = () => doc(dbFor('u1'), 'userState/u1');
+
+    it('oba pola zapisuje się osobno, tylko czasem serwera', async () => {
+        await assertSucceeds(setDoc(state(), { commentsReadAt: serverTimestamp() }, { merge: true }));
+        await assertSucceeds(setDoc(state(), { lastSeenAt: serverTimestamp() }, { merge: true }));
+        await assertFails(setDoc(state(), { commentsReadAt: Timestamp.fromMillis(1) }, { merge: true }));
+    });
+
+    it('starsza karta aplikacji, nadpisująca cały dokument, nadal zapisuje wizytę', async () => {
+        await assertSucceeds(setDoc(state(), { commentsReadAt: serverTimestamp() }, { merge: true }));
+        await assertSucceeds(setDoc(state(), { lastSeenAt: serverTimestamp() }));
+    });
+});

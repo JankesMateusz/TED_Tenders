@@ -11,6 +11,7 @@ import { moduleForHash } from './modules';
 import ScrollToTopButton from './components/ScrollToTopButton';
 import AwaySummary from './components/AwaySummary';
 import { AwaySummaryProvider } from './context/AwaySummaryContext';
+import { CommentNotificationsProvider } from './context/CommentNotificationsContext';
 import LoginScreen from './components/LoginScreen';
 import NoAccessScreen from './components/NoAccessScreen';
 import { MESSAGES } from './constants';
@@ -36,7 +37,9 @@ const AuthGate: React.FC = () => {
       <UserPreferencesProvider>
         <CpvPreferencesProvider>
         <AwaySummaryProvider>
-          <ModuleSwitch />
+          <CommentNotificationsProvider>
+            <ModuleSwitch />
+          </CommentNotificationsProvider>
           <ScrollToTopButton />
           <AwaySummary />
         </AwaySummaryProvider>
